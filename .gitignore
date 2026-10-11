@@ -1,0 +1,9 @@
+# data/ is tracked so the repo can be cloned straight onto RC.
+# Generated artefacts stay out:
+outputs/
+logs/
+__pycache__/
+*.npy
+*.pkl
+.venv/
+.DS_Store
