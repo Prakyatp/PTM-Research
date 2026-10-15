@@ -4,16 +4,17 @@
 #   cd ~/ptm-levels && mkdir -p logs && sbatch scripts/extract.sbatch
 #
 # ~13,850 forward passes over ~69,700 sites. The merged Colab run did 7,948 passes in 42 min on
-# a T4, so budget roughly 90 min on a T4 and less on anything newer. The 4 h walltime below is
-# deliberate headroom; the script checkpoints, so if it is killed just resubmit and it resumes.
+# a T4; an A100 is several times quicker, so expect well under an hour. The 4 h walltime is
+# headroom -- the script checkpoints, so if it is killed just resubmit and it resumes.
 #
-# EDIT THESE THREE LINES FOR RC  ------------------------------------------------------------
-#SBATCH --partition=debug          # <-- check `sinfo -o '%P %l %G %D'`; debug may be time-capped
-##SBATCH --account=YOUR_ACCOUNT    # <-- uncomment + set if `sacctmgr show assoc user=$USER` lists one
-#SBATCH --time=04:00:00            # <-- must be inside the partition's limit
-# -------------------------------------------------------------------------------------------
+# Partitions available here (sinfo): tier3 / sporc / sporc-gpu all have a100 and h100 with a
+# 20-day limit; debug has a100:2 capped at 1 day; scavenger is preemptible, avoid it.
+# If tier3 is busy or rejects the account, swap in sporc-gpu or debug -- nothing else changes.
+#SBATCH --partition=tier3
+#SBATCH --account=proteome
+#SBATCH --time=04:00:00
 #SBATCH --job-name=ptm-embed
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:a100:1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
 #SBATCH --output=logs/%x-%j.out
