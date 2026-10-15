@@ -30,6 +30,21 @@ conda activate ptm
 export HF_HUB_OFFLINE=1
 
 nvidia-smi || { echo "no GPU visible -- check --gres and --partition"; exit 1; }
+
+# transformers MUST stay on 4.x. In 5.x, ESM's rotary embedding goes through
+# modeling_rope_utils, and torch 2.14 dispatches that matmul to a Triton kernel. Triton then
+# JIT-compiles a C helper at runtime, which fails on RC because gcc is hidden behind the
+# "blindfold" wrapper. 4.x computes the same thing with plain torch ops and never needs a
+# compiler. It is also the version the earlier Colab runs used, so vectors stay comparable.
+#   fix:  pip install "transformers<5"
+python - <<'PY'
+import sys, transformers
+major = int(transformers.__version__.split(".")[0])
+if major >= 5:
+    sys.exit(f'transformers {transformers.__version__} will fail here -- run: pip install "transformers<5"')
+print(f"transformers {transformers.__version__} ok")
+PY
+
 python scripts/extract_embeddings.py
 
 # If the GPU runs out of memory, resubmit with a smaller batch budget (safe to rerun, it resumes):
