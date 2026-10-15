@@ -69,7 +69,10 @@ def main():
                     help="viridis_r puts low scores at the bright end, matching his figure")
     ap.add_argument("--fixed_scale", action="store_true",
                     help="use 0-1 instead of autoscaling the colour range to the data")
+    ap.add_argument("--names", nargs="*", default=["PXD=PXD57", "MSV7=MSV78", "MSV8=MSV82"],
+                    help="display names, e.g. MSV8=MSV82 to match the labels Dukka uses")
     args = ap.parse_args()
+    label = dict(n.split("=", 1) for n in args.names)
 
     full = pd.read_csv(args.results)
     res = full[full.model == args.model]
@@ -93,17 +96,30 @@ def main():
             present = [d for d in datasets if d in set(sub.dataset)]
             if not present:
                 continue
+            # one figure per dataset, in exactly the framing Dukka's screenshot uses
+            for ds in present:
+                fig, ax = plt.subplots(figsize=(4.6, 4.4))
+                panel(ax, sub[sub.dataset == ds], metric,
+                      f"{label.get(ds, ds)} — {metric} (mean ± std over {n_runs} runs)",
+                      vmin, vmax, args.cmap)
+                path = f"{args.out_dir}/{label.get(ds, ds)}_{metric}_high{hv}.png"
+                fig.savefig(path, dpi=200, bbox_inches="tight")
+                plt.close(fig)
+                print(f"wrote {path}")
+
+            # and the three side by side, for comparing datasets at a glance
             fig, axes = plt.subplots(1, len(present), figsize=(4.3 * len(present), 4.2),
                                      squeeze=False)
             im = None
             for i, (ax, ds) in enumerate(zip(axes[0], present)):
                 im = panel(ax, sub[sub.dataset == ds], metric,
-                           f"{ds} — {metric}", vmin, vmax, args.cmap, ylabel=(i == 0))
+                           f"{label.get(ds, ds)} — {metric}", vmin, vmax, args.cmap,
+                           ylabel=(i == 0))
             fig.suptitle(f"{metric} (mean ± std over {n_runs} runs) — High variant {hv}",
                          fontsize=13)
             fig.subplots_adjust(wspace=0.35)
             fig.colorbar(im, ax=axes[0].tolist(), shrink=0.75, label=metric)
-            path = f"{args.out_dir}/level_matrices_{metric}_high{hv}.png"
+            path = f"{args.out_dir}/ALL_{metric}_high{hv}.png"
             fig.savefig(path, dpi=200, bbox_inches="tight")
             plt.close(fig)
             print(f"wrote {path}")
