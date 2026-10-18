@@ -29,6 +29,16 @@ if int(transformers.__version__.split(".")[0]) >= 5:
 print("transformers", transformers.__version__, "ok")
 PY
 
+# Check everything the job needs UP FRONT. train_cdhit.py imports sklearn, and finding
+# that out after a 35-minute embedding run would waste the allocation.
+python -c "import sklearn" 2>/dev/null || pip install -q scikit-learn
+python -c "import sklearn, pandas, numpy, torch; print('deps ok, torch', torch.__version__)"
+
+for f in data_cdhit/levels.csv.gz data_cdhit/embedding_index.csv.gz data_cdhit/sequences.csv.gz; do
+    [ -f "$f" ] || { echo "missing input: $f -- run scripts/prepare_cdhit_levels.py"; exit 1; }
+done
+echo "input files present"
+
 nvidia-smi || { echo "no GPU visible"; exit 1; }
 
 python scripts/extract_cdhit.py
