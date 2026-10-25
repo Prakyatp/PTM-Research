@@ -69,8 +69,9 @@ def fit_mlp(Xtr, ytr, Xva, yva, seed, device, epochs, patience, batch_size):
     yt = torch.tensor(ytr, dtype=torch.float32, device=device)
     Xv = torch.tensor(Xva, dtype=torch.float32, device=device)
     gen = torch.Generator().manual_seed(seed)
-    best, state, bad = -1.0, None, 0
-    for _ in range(epochs):
+    best, state, bad, epochs_run = -1.0, None, 0, 0
+    for epoch in range(1, epochs + 1):
+        epochs_run = epoch
         net.train()
         perm = torch.randperm(len(Xt), generator=gen).to(device)
         for i in range(0, len(perm), batch_size):
@@ -97,7 +98,8 @@ def fit_mlp(Xtr, ytr, Xva, yva, seed, device, epochs, patience, batch_size):
                 chunk = torch.tensor(F[i:i + 8192], dtype=torch.float32, device=device)
                 out.append(torch.sigmoid(net(chunk).squeeze(1)).cpu().numpy())
         return np.concatenate(out)
-    return predict
+    # epochs_run is the epoch early stopping fired on, not the best one
+    return predict, epochs_run, float(best)
 
 
 def main():
@@ -109,6 +111,11 @@ def main():
                     help="add Merged if you want it; Dukka asked for each file individually")
     ap.add_argument("--ambiguous", choices=("drop", "positive"), default="drop")
     ap.add_argument("--runs", type=int, default=3, help="random seeds per cell")
+    ap.add_argument("--shuffle", action="store_true",
+                    help="NEGATIVE CONTROL: permute the labels within each "
+                         "(dataset, level, split) group before training. Class balance is "
+                         "preserved, so a correct pipeline must score AUROC ~0.50. Anything "
+                         "higher means something is leaking.")
     ap.add_argument("--val_fraction", type=float, default=0.1,
                     help="share of TRAINING proteins held out for early stopping")
     ap.add_argument("--epochs", type=int, default=100)
@@ -134,6 +141,15 @@ def main():
         labels.loc[labels.Target == "Ambiguous", "Target"] = "Positive"
     labels["y"] = (labels.Target == "Positive").astype(int)
     labels["row"] = [row_of[k] for k in zip(labels.UniProt, labels.Position_Old)]
+
+    if args.shuffle:
+        # Permute WITHIN each group so every train/test set keeps its exact class balance.
+        # A global shuffle would change the ratios and the control would measure the wrong thing.
+        rng = np.random.default_rng(12345)
+        labels["y"] = (labels.groupby(["dataset", "level", "split"], group_keys=False)
+                             .y.transform(lambda v: rng.permutation(v.values)))
+        print("*** NEGATIVE CONTROL: labels shuffled within each group. "
+              "Expect AUROC ~0.50 everywhere. ***\n", flush=True)
 
     rows = []
     for dataset in args.datasets:
@@ -172,17 +188,20 @@ def main():
                 sc = StandardScaler().fit(Xtr)
                 Xtr, Xva, Xte = sc.transform(Xtr), sc.transform(Xva), sc.transform(Xte)
 
-                predict = fit_mlp(Xtr, tr.y.values, Xva, va.y.values, run, device,
-                                  args.epochs, args.patience, args.batch_size)
+                predict, epochs_run, best_val = fit_mlp(
+                    Xtr, tr.y.values, Xva, va.y.values, run, device,
+                    args.epochs, args.patience, args.batch_size)
                 thr = best_threshold(va.y.values, predict(Xva))
                 m = score(te.y.values, predict(Xte), thr)
                 rows.append(dict(dataset=dataset, train=train_level, test=test_level, run=run,
-                                 ambiguous=args.ambiguous, n_train=len(tr),
+                                 ambiguous=args.ambiguous, shuffled=bool(args.shuffle),
+                                 n_train=len(tr), epochs_run=epochs_run,
+                                 best_val_auprc=round(best_val, 4),
                                  threshold=round(thr, 2), **m))
                 print(f"  {train_level:4s}->{test_level:4s} run {run}: "
                       f"MCC {m['MCC']:.3f}  AUROC {m['AUROC']:.3f}  "
                       f"AUPRC {m['AUPRC']:.3f} (chance {m['chance_AUPRC']:.2f})  "
-                      f"[{time.time()-t0:.0f}s]", flush=True)
+                      f"{epochs_run}ep  [{time.time()-t0:.0f}s]", flush=True)
                 pd.DataFrame(rows).to_csv(args.out, index=False)
         print()
 

@@ -44,3 +44,8 @@ nvidia-smi || { echo "no GPU visible"; exit 1; }
 python scripts/extract_cdhit.py
 python scripts/train_cdhit.py --ambiguous drop
 python scripts/train_cdhit.py --ambiguous positive --out data_cdhit/level_matrix_results_ambpos.csv
+
+# NEGATIVE CONTROL: labels permuted within each group, class balance preserved.
+# A correct pipeline must score AUROC ~0.50 here. Anything higher means leakage.
+python scripts/train_cdhit.py --ambiguous drop --shuffle \
+       --out data_cdhit/level_matrix_results_shuffled.csv
