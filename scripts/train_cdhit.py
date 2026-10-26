@@ -42,6 +42,21 @@ def gather(emb, rows):
     return out
 
 
+def balance_1to1(df, rng):
+    """Randomly undersample the majority class until the two classes are equal.
+
+    Used to test whether the class ratio alone explains the difference between this
+    data (Low at 19-35 negatives per positive) and the earlier run (Low forced to 1:1).
+    Everything else -- the proteins, the splits, the CD-HIT clustering -- is untouched.
+    """
+    pos = df[df.y == 1]
+    neg = df[df.y == 0]
+    n = min(len(pos), len(neg))
+    keep_pos = pos.iloc[rng.choice(len(pos), size=n, replace=False)]
+    keep_neg = neg.iloc[rng.choice(len(neg), size=n, replace=False)]
+    return pd.concat([keep_pos, keep_neg])
+
+
 def best_threshold(y, p):
     ts = np.linspace(0.02, 0.98, 97)
     return float(ts[int(np.argmax([matthews_corrcoef(y, p >= t) for t in ts]))])
@@ -111,6 +126,10 @@ def main():
                     help="add Merged if you want it; Dukka asked for each file individually")
     ap.add_argument("--ambiguous", choices=("drop", "positive"), default="drop")
     ap.add_argument("--runs", type=int, default=3, help="random seeds per cell")
+    ap.add_argument("--balance", action="store_true",
+                    help="undersample the majority class to exactly 1:1 in EVERY train and "
+                         "test set. Isolates the effect of class ratio: everything else "
+                         "(proteins, splits, CD-HIT) stays the same.")
     ap.add_argument("--shuffle", action="store_true",
                     help="NEGATIVE CONTROL: permute the labels within each "
                          "(dataset, level, split) group before training. Class balance is "
@@ -162,13 +181,19 @@ def main():
                       f"{s.UniProt.nunique():5,} proteins")
 
         for train_level, test_level in itertools.product(LEVELS, LEVELS):
-            tr_all = sub[(sub.level == train_level) & (sub.split == "train")]
-            te = sub[(sub.level == test_level) & (sub.split == "test")]
+            tr_all_full = sub[(sub.level == train_level) & (sub.split == "train")]
+            te_full = sub[(sub.level == test_level) & (sub.split == "test")]
 
             for run in range(args.runs):
+                rng = np.random.default_rng(run)
+                tr_all, te = tr_all_full, te_full
+                if args.balance:
+                    # a fresh draw each run, so the spread covers which negatives were kept
+                    tr_all = balance_1to1(tr_all_full, rng)
+                    te = balance_1to1(te_full, np.random.default_rng(1000 + run))
+
                 # Hold out a slice of TRAINING proteins for early stopping. Protein-level,
                 # so a protein is never split between fitting and validation.
-                rng = np.random.default_rng(run)
                 train_proteins = np.array(sorted(set(tr_all.UniProt)))
                 n_val = max(int(len(train_proteins) * args.val_fraction), 1)
                 val_proteins = set(rng.choice(train_proteins, size=n_val, replace=False))
@@ -195,6 +220,7 @@ def main():
                 m = score(te.y.values, predict(Xte), thr)
                 rows.append(dict(dataset=dataset, train=train_level, test=test_level, run=run,
                                  ambiguous=args.ambiguous, shuffled=bool(args.shuffle),
+                                 balanced=bool(args.balance),
                                  n_train=len(tr), epochs_run=epochs_run,
                                  best_val_auprc=round(best_val, 4),
                                  threshold=round(thr, 2), **m))

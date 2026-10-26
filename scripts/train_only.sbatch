@@ -29,5 +29,11 @@ python scripts/train_cdhit.py --ambiguous drop
 python scripts/train_cdhit.py --ambiguous positive \
        --out data_cdhit/level_matrix_results_ambpos.csv
 
+# 4. RATIO EXPERIMENT: same data, same splits, same CD-HIT -- only the class ratio
+#    changes. Every train and test set undersampled to exactly 1:1. If the earlier
+#    (pre-CD-HIT) numbers come back, the ratio was the whole story.
+python scripts/train_cdhit.py --ambiguous drop --balance \
+       --out data_cdhit/level_matrix_results_balanced.csv
+
 echo; echo "=== leakage check ==="
 python scripts/check_leakage.py
