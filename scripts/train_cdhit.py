@@ -122,6 +122,10 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data_dir", default="data_cdhit",
                     help="holds embeddings.npy and embedding_index.csv.gz")
+    ap.add_argument("--index", default=None,
+                    help="embedding index; defaults to <data_dir>/embedding_index.csv.gz")
+    ap.add_argument("--emb", default=None,
+                    help="embedding matrix; defaults to <data_dir>/embeddings.npy")
     ap.add_argument("--levels", default=None,
                     help="level table to train on; defaults to <data_dir>/levels.csv.gz. "
                          "Point it at testing/levels_balanced.csv.gz for the 1:1 experiment. "
@@ -151,8 +155,8 @@ def main():
     device = torch.device("cpu" if args.cpu or not torch.cuda.is_available() else "cuda")
     labels = pd.read_csv(args.levels or f"{args.data_dir}/levels.csv.gz")
     has_draws = "draw" in labels.columns
-    index = pd.read_csv(f"{args.data_dir}/embedding_index.csv.gz")
-    emb = np.load(f"{args.data_dir}/embeddings.npy", mmap_mode="r")
+    index = pd.read_csv(args.index or f"{args.data_dir}/embedding_index.csv.gz")
+    emb = np.load(args.emb or f"{args.data_dir}/embeddings.npy", mmap_mode="r")
     assert len(index) == len(emb), f"index {len(index):,} vs embeddings {len(emb):,}"
     print(f"device: {device} | embeddings {emb.shape} | ambiguous -> {args.ambiguous}\n", flush=True)
 
