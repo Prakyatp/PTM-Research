@@ -22,6 +22,7 @@ number across cells; MCC is reported too but is sensitive to that ratio.
 import argparse
 import copy
 import itertools
+import sys
 import time
 
 import numpy as np
@@ -152,7 +153,17 @@ def main():
     ap.add_argument("--cpu", action="store_true")
     args = ap.parse_args()
 
-    device = torch.device("cpu" if args.cpu or not torch.cuda.is_available() else "cuda")
+    if not torch.cuda.is_available() and not args.cpu:
+        sys.exit(
+            "\nNo GPU visible -- refusing to run.\n"
+            "On CPU a single cell takes ~45 minutes instead of ~2 seconds, and a dropped\n"
+            "SSH connection kills it. You are probably on the login node.\n\n"
+            "  submit it instead:   sbatch scripts/train_only.sbatch\n"
+            "  or grab a GPU:       srun --partition=tier3 --account=proteome \\\n"
+            "                            --gres=gpu:a100:1 --time=01:00:00 --mem=64G --pty bash\n"
+            "                       conda activate ptm   # the srun shell starts in base\n\n"
+            "  if you really want CPU, pass --cpu\n")
+    device = torch.device("cpu" if args.cpu else "cuda")
     labels = pd.read_csv(args.levels or f"{args.data_dir}/levels.csv.gz")
     has_draws = "draw" in labels.columns
     index = pd.read_csv(args.index or f"{args.data_dir}/embedding_index.csv.gz")

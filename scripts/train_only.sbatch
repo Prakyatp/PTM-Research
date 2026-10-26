@@ -36,5 +36,17 @@ python scripts/train_cdhit.py \
        --levels testing/levels_balanced.csv.gz \
        --out    testing/results_balanced.csv
 
+# 5. OUR OWN DATA, CD-HIT'd and balanced 1:1 -- trained against OUR embedding store,
+#    not the CD-HIT one, since these sites come from our level tables.
+if [ -f testing/levels_ourdata_cdhit.csv.gz ]; then
+    python scripts/train_cdhit.py \
+           --levels testing/levels_ourdata_cdhit.csv.gz \
+           --index  outputs/embeddings_index.csv \
+           --emb    outputs/embeddings.npy \
+           --out    testing/results_ourdata_cdhit.csv
+else
+    echo "skipping our-data run -- generate it first with scripts/cdhit_ourdata.py"
+fi
+
 echo; echo "=== leakage check ==="
 python scripts/check_leakage.py
