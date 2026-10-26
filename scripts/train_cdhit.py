@@ -120,7 +120,12 @@ def fit_mlp(Xtr, ytr, Xva, yva, seed, device, epochs, patience, batch_size):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--data_dir", default="data_cdhit")
+    ap.add_argument("--data_dir", default="data_cdhit",
+                    help="holds embeddings.npy and embedding_index.csv.gz")
+    ap.add_argument("--levels", default=None,
+                    help="level table to train on; defaults to <data_dir>/levels.csv.gz. "
+                         "Point it at testing/levels_balanced.csv.gz for the 1:1 experiment. "
+                         "If the file has a 'draw' column, run i uses draw i.")
     ap.add_argument("--out", default="data_cdhit/level_matrix_results.csv")
     ap.add_argument("--datasets", nargs="+", default=["PXD", "MSV7", "MSV8"],
                     help="add Merged if you want it; Dukka asked for each file individually")
@@ -144,7 +149,8 @@ def main():
     args = ap.parse_args()
 
     device = torch.device("cpu" if args.cpu or not torch.cuda.is_available() else "cuda")
-    labels = pd.read_csv(f"{args.data_dir}/levels.csv.gz")
+    labels = pd.read_csv(args.levels or f"{args.data_dir}/levels.csv.gz")
+    has_draws = "draw" in labels.columns
     index = pd.read_csv(f"{args.data_dir}/embedding_index.csv.gz")
     emb = np.load(f"{args.data_dir}/embeddings.npy", mmap_mode="r")
     assert len(index) == len(emb), f"index {len(index):,} vs embeddings {len(emb):,}"
@@ -187,6 +193,10 @@ def main():
             for run in range(args.runs):
                 rng = np.random.default_rng(run)
                 tr_all, te = tr_all_full, te_full
+                if has_draws:
+                    # pre-balanced table: each run uses its own draw
+                    d = run % (labels.draw.max() + 1)
+                    tr_all, te = tr_all[tr_all.draw == d], te[te.draw == d]
                 if args.balance:
                     # a fresh draw each run, so the spread covers which negatives were kept
                     tr_all = balance_1to1(tr_all_full, rng)
