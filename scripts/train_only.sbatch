@@ -50,3 +50,13 @@ fi
 
 echo; echo "=== leakage check ==="
 python scripts/check_leakage.py
+
+# 6. OUR DATA, rebuilt the way he built his: CD-HIT 0.7, 80/20 by cluster,
+#    NATURAL class ratios (no 1:1), train and test ratios matched.
+#    The last remaining difference between the two pipelines.
+if [ -f data_allk/embeddings.npy ]; then
+    python scripts/train_cdhit.py --data_dir data_allk \
+           --out testing/results_ourdata_natural.csv
+else
+    echo "skipping: data_allk/embeddings.npy not built yet"
+fi
