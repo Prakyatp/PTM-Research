@@ -5,9 +5,9 @@
 # differs -- the login node's bashrc doesn't source conda cleanly.
 #
 #   cd ~/ptm-levels && mkdir -p logs && sbatch scripts/allk_tigris.sbatch
-#SBATCH --partition=tigris
+#SBATCH --partition=urgent
 #SBATCH --account=proteome
-#SBATCH --time=06:00:00
+#SBATCH --time=12:00:00
 #SBATCH --job-name=ptm-allk
 #SBATCH --gres=gpu:gh200:1
 #SBATCH --cpus-per-task=4
