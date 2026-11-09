@@ -7,3 +7,5 @@ __pycache__/
 *.pkl
 .venv/
 .DS_Store
+structure/pdb_cache/
+structure/*.gz
