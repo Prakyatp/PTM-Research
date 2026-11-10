@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
-"""Turn cached AlphaFold PDBs into one big CSV of per-residue CA coordinates.
+"""Verify PDB sequences against our FASTA, then write each surviving protein's CA coords.
 
-What this does, step by step:
+Procedure for one PDB, exactly as agreed:
 
-1. Walk every PDB in structure/pdb_cache/.
-2. Extract the backbone CA atoms -- one per residue -- recording the three-letter
-   residue name, the 1-based residue number, (x, y, z) and pLDDT (which AlphaFold
-   stashes in the B-factor column, 0-100).
-3. Convert each three-letter code to its one-letter amino acid.
-4. Compare the PDB's full sequence against the FASTA we gave ESM-2 earlier. If any
-   residue disagrees -- not just the labelled lysines, the ENTIRE sequence must
-   match -- the whole protein is dropped. A one-off mismatch anywhere would mean
-   the structure describes a slightly different protein, and any truncation we
-   do later would then put sites at the wrong coordinates.
-5. For the proteins that pass, write every residue's row to one gzipped CSV.
+  1. Parse SEQRES records -- the authoritative sequence declared in the PDB header.
+  2. Translate three-letter codes (MET, LYS, ...) to one-letter (M, K, ...).
+  3. Cross-verify residue-by-residue against the FASTA we gave ESM-2. The length
+     must match and every residue must agree. ANY disagreement drops the whole
+     protein -- otherwise a later truncation would place sites at wrong coords.
+  4. Only after the sequence check passes do we read the ATOM block and pull the
+     CA atom of each residue. One CA = one row of (position, residue, x, y, z,
+     pLDDT).
+  5. Independently assert that the ATOM-block residue sequence also matches the
+     FASTA, as a belt-and-braces check against odd PDB files.
 
-Why per-residue rather than per-lysine: the user picked "every residue's CA" so
-the structure is available for anything downstream (per-site neighbourhoods,
-pairwise distances, ESM3 training, etc.).
+Output: one big gzipped CSV with every residue's CA across every surviving
+protein. The UniProt column joins to our High labels on Position == Position_Old.
 """
 import argparse
 import csv
@@ -27,19 +25,17 @@ import os
 import sys
 
 
-# standard 20 + the few extras AlphaFold occasionally emits (selenocysteine,
-# pyrrolysine). Everything else -> treat as mismatch, which drops the protein.
 THREE_TO_ONE = {
     "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C",
     "GLN": "Q", "GLU": "E", "GLY": "G", "HIS": "H", "ILE": "I",
     "LEU": "L", "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P",
     "SER": "S", "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V",
+    # a few non-standard residues AlphaFold occasionally emits
     "SEC": "U", "PYL": "O",
 }
 
 
 def load_fasta(path):
-    """Standard UniProt FASTA parser, same rule the earlier scripts use."""
     seqs, current, buf = {}, None, []
     opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt") as fh:
@@ -61,35 +57,72 @@ def load_fasta(path):
     return seqs
 
 
-def parse_pdb_ca(path):
-    """Yield (res_num, three_letter, x, y, z, pLDDT) for each CA in the first model.
+def parse_seqres(path):
+    """PDB -> list of three-letter residues from the SEQRES block, in chain order."""
+    three = []
+    with open(path) as fh:
+        for line in fh:
+            if not line.startswith("SEQRES"):
+                continue
+            # SEQRES lines look like:
+            #   SEQRES   1 A  427  MET ALA GLU GLN ASP VAL GLU ASN ASP LEU LEU ASP TYR
+            # three-letter codes start at column 19
+            three.extend(line[19:].split())
+    return three
 
-    We only read ATOM records with atom name 'CA'. AlphaFold PDBs have one chain,
-    one model, and residues numbered 1..L. If the file has MODEL cards (we stop at
-    the first ENDMDL) we still only emit one model -- AlphaFold files are
-    single-model, but this is defensive.
-    """
+
+def parse_ca_atoms(path):
+    """PDB -> list of (position, three-letter, x, y, z, pLDDT) for each CA."""
+    rows = []
     in_model = True
     with open(path) as fh:
         for line in fh:
             if line.startswith("ENDMDL"):
                 in_model = False
-            if not in_model:
+            if not (in_model and line.startswith("ATOM")):
                 continue
-            if not line.startswith("ATOM"):
+            # PDB is fixed-width (columns 1-based 13-16 for atom name, etc.)
+            if line[12:16].strip() != "CA":
                 continue
-            # PDB fixed-width columns -- not whitespace-split, to be safe
-            atom_name = line[12:16].strip()
-            if atom_name != "CA":
-                continue
-            alt_loc = line[16].strip()
-            if alt_loc and alt_loc != "A":
-                continue        # skip alternate conformations, keep the first
+            alt = line[16].strip()
+            if alt and alt != "A":
+                continue        # skip alternate conformations
             resname = line[17:20].strip()
             resnum = int(line[22:26])
-            x = float(line[30:38]); y = float(line[38:46]); z = float(line[46:54])
+            x = float(line[30:38])
+            y = float(line[38:46])
+            z = float(line[46:54])
             plddt = float(line[60:66])
-            yield resnum, resname, x, y, z, plddt
+            rows.append((resnum, resname, x, y, z, plddt))
+    return rows
+
+
+def verify(seqres_three, atoms, fasta_seq):
+    """Check PDB SEQRES and ATOM against the FASTA. Return (ok, reason).
+
+    Any disagreement drops the protein. The first mismatch is reported.
+    """
+    if len(seqres_three) != len(fasta_seq):
+        return False, f"seqres_len {len(seqres_three)} vs fasta_len {len(fasta_seq)}"
+
+    for i, three in enumerate(seqres_three):
+        one = THREE_TO_ONE.get(three)
+        if one is None:
+            return False, f"unknown_residue@{i+1}:{three}"
+        if one != fasta_seq[i]:
+            return False, f"seqres@{i+1}:{three}->{one} vs fasta:{fasta_seq[i]}"
+
+    if len(atoms) != len(fasta_seq):
+        return False, f"ca_count {len(atoms)} vs fasta_len {len(fasta_seq)}"
+
+    for i, (resnum, three, *_rest) in enumerate(atoms, 1):
+        if resnum != i:
+            return False, f"atom_numbering@{i}:{resnum}"
+        one = THREE_TO_ONE.get(three)
+        if one is None or one != fasta_seq[i - 1]:
+            return False, f"atom@{i}:{three} vs fasta:{fasta_seq[i-1]}"
+
+    return True, ""
 
 
 def main():
@@ -109,69 +142,55 @@ def main():
     pdbs = sorted(glob.glob(f"{args.cache}/*.pdb"))
     print(f"{len(pdbs):,} PDBs in {args.cache}/")
 
-    kept_rows = []                      # the surviving (acc, pos, res, x, y, z, pLDDT)
-    report = []                         # one row per attempted protein
-    kept = dropped_mismatch = dropped_missing = dropped_parseerr = 0
+    kept_rows = []
+    report = []
+    kept = 0
+    dropped = {"no_fasta": 0, "parse_error": 0, "seq_mismatch": 0}
     plddt_sum = plddt_n = 0
 
     for i, path in enumerate(pdbs, 1):
         acc = os.path.basename(path)[:-4]
         if acc not in fasta:
-            dropped_missing += 1
+            dropped["no_fasta"] += 1
             report.append((acc, "no_fasta", 0, 0, ""))
             continue
+
         fasta_seq = fasta[acc]
-
         try:
-            atoms = list(parse_pdb_ca(path))
+            seqres = parse_seqres(path)
+            atoms = parse_ca_atoms(path)
         except Exception as e:
-            dropped_parseerr += 1
-            report.append((acc, "parse_error", 0, 0, str(e)[:120]))
+            dropped["parse_error"] += 1
+            report.append((acc, "parse_error", 0, len(fasta_seq), str(e)[:120]))
             continue
 
-        if not atoms:
-            dropped_parseerr += 1
-            report.append((acc, "no_ca", 0, 0, ""))
+        if not seqres or not atoms:
+            dropped["parse_error"] += 1
+            report.append((acc, "parse_error", len(seqres), len(fasta_seq),
+                           "empty seqres or atoms"))
             continue
 
-        # ---------------- strict sequence check ------------------------------
-        if len(atoms) != len(fasta_seq):
-            dropped_mismatch += 1
-            report.append((acc, "length_mismatch", len(atoms), len(fasta_seq), ""))
+        ok, reason = verify(seqres, atoms, fasta_seq)
+        if not ok:
+            dropped["seq_mismatch"] += 1
+            report.append((acc, "seq_mismatch", len(seqres), len(fasta_seq), reason))
             continue
 
-        bad = []
-        for pos, (resnum, resname, *_) in enumerate(atoms, 1):
-            if resnum != pos:
-                bad.append(f"numbering@{pos}:{resnum}")
-                break
-            one = THREE_TO_ONE.get(resname)
-            if one is None:
-                bad.append(f"unknown@{pos}:{resname}")
-                break
-            if one != fasta_seq[pos - 1]:
-                bad.append(f"{resname}->{one} vs {fasta_seq[pos-1]}@{pos}")
-                break
-        if bad:
-            dropped_mismatch += 1
-            report.append((acc, "seq_mismatch", len(atoms), len(fasta_seq), bad[0]))
-            continue
-
-        # ---------------- keep every residue ---------------------------------
-        for resnum, resname, x, y, z, plddt in atoms:
-            kept_rows.append((acc, resnum, resname, round(x, 3), round(y, 3),
+        # verification passed -- record every residue's CA
+        for resnum, three, x, y, z, plddt in atoms:
+            kept_rows.append((acc, resnum, three, round(x, 3), round(y, 3),
                               round(z, 3), round(plddt, 2)))
-            plddt_sum += plddt; plddt_n += 1
+            plddt_sum += plddt
+            plddt_n += 1
         kept += 1
-        report.append((acc, "ok", len(atoms), len(fasta_seq), ""))
+        report.append((acc, "ok", len(seqres), len(fasta_seq), ""))
 
         if i % 500 == 0 or i == len(pdbs):
             print(f"  {i:5,}/{len(pdbs):,}  kept {kept:,}  "
-                  f"dropped seq {dropped_mismatch:,}  "
-                  f"parse {dropped_parseerr:,}  no-fasta {dropped_missing:,}",
-                  flush=True)
+                  f"seq_mismatch {dropped['seq_mismatch']:,}  "
+                  f"parse {dropped['parse_error']:,}  "
+                  f"no_fasta {dropped['no_fasta']:,}", flush=True)
 
-    # ---------------- write outputs ------------------------------------------
     print(f"\nwriting {args.out} ...", flush=True)
     with gzip.open(args.out, "wt", newline="") as fh:
         w = csv.writer(fh)
@@ -184,16 +203,16 @@ def main():
         w.writerows(report)
 
     size_mb = os.path.getsize(args.out) / 1e6
-    print(f"\n{'='*60}\nsummary")
-    print(f"  proteins in cache     : {len(pdbs):,}")
-    print(f"  kept                  : {kept:,}  ({kept/max(len(pdbs),1):.1%})")
-    print(f"  dropped (seq mismatch): {dropped_mismatch:,}")
-    print(f"  dropped (parse error) : {dropped_parseerr:,}")
-    print(f"  dropped (no FASTA)    : {dropped_missing:,}")
-    print(f"  total residues kept   : {len(kept_rows):,}")
-    print(f"  mean pLDDT across kept: {plddt_sum/max(plddt_n,1):.1f}")
-    print(f"  output                : {args.out}  ({size_mb:.1f} MB)")
-    print(f"  per-protein report    : {args.report}")
+    print(f"\n{'='*64}")
+    print(f"PDBs attempted         : {len(pdbs):,}")
+    print(f"KEPT                   : {kept:,}  ({kept/max(len(pdbs),1):.1%})")
+    print(f"  seq mismatch         : {dropped['seq_mismatch']:,}")
+    print(f"  parse error          : {dropped['parse_error']:,}")
+    print(f"  no FASTA entry       : {dropped['no_fasta']:,}")
+    print(f"residues kept          : {len(kept_rows):,}")
+    print(f"mean pLDDT across kept : {plddt_sum/max(plddt_n,1):.1f}")
+    print(f"output                 : {args.out}  ({size_mb:.1f} MB)")
+    print(f"per-protein report     : {args.report}")
 
 
 if __name__ == "__main__":
