@@ -35,7 +35,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-MODEL_NAME = "EvolutionaryScale/esm3-sm-open-v1"
+MODEL_NAME = "biohub/esm3-sm-open-v1"
 HIDDEN = 1536            # ESM3 small's per-residue dim
 WINDOW = 2048            # native training length for open-small
 HALF = (WINDOW - 1) // 2
