@@ -8,7 +8,7 @@
 # walltime kill resumes.
 #
 # NOTE on the repo: EvolutionaryScale deprecated their HF org; the model now
-# lives at biohub/esm3-sm-open-v1 and is OPENLY DOWNLOADABLE -- no HF token or
+# lives at esm3_sm_open_v1 and is OPENLY DOWNLOADABLE -- no HF token or
 # license acceptance needed.
 #SBATCH --partition=tier3
 #SBATCH --account=proteome

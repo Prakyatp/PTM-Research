@@ -35,7 +35,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-MODEL_NAME = "biohub/esm3-sm-open-v1"
+MODEL_NAME = "esm3_sm_open_v1"
 HIDDEN = 1536            # ESM3 small's per-residue dim
 WINDOW = 2048            # native training length for open-small
 HALF = (WINDOW - 1) // 2
@@ -172,8 +172,10 @@ def main():
     device = torch.device("cuda")
     print(f"device: {torch.cuda.get_device_name(0)}", flush=True)
 
-    # ESM3's own library handles the sequence+structure tokenisation. Avoid HF transformers
-    # for this -- the ESM3 package does the right thing.
+    # ESM3's own library handles the sequence + structure tokenisation. The high-level
+    # forward_and_sample() is for generation; for embeddings we go one level down:
+    # encode() turns the ESMProtein into tokenised tensors, then model.forward() returns
+    # per-residue hidden states.
     from esm.models.esm3 import ESM3
     from esm.sdk.api import ESMProtein
     print(f"loading {MODEL_NAME} ...", flush=True)
@@ -185,17 +187,17 @@ def main():
     todo = [(i, w) for i, w in enumerate(work) if not done[i]]
     t0, last_report = time.time(), 0
     for n, (work_i, (acc, window_seq, win_coords, members)) in enumerate(todo, 1):
-        # build an ESMProtein carrying both modalities; ESM3's encode() turns coords
-        # into structure tokens internally.
+        # Build an ESMProtein with BOTH modalities; model.encode() tokenises each one.
         protein = ESMProtein(sequence=window_seq, coordinates=torch.from_numpy(win_coords))
         with torch.no_grad():
-            encoded = model.encode(protein)
-            output = model.forward_and_sample(
-                encoded,
-                sampling_config=None,          # we only want the embedding, no sampling
+            tok = model.encode(protein)      # ESMProteinTensor on CPU
+            # forward() expects tensors on the model's device, each shaped (1, L+2)
+            out = model.forward(
+                sequence_tokens=tok.sequence.unsqueeze(0).to(device),
+                structure_tokens=tok.structure.unsqueeze(0).to(device),
             )
-            # per_residue_embedding: (L+2, 1536) incl. <bos>/<eos>; strip them
-            per_res = output.per_residue_embedding[1:-1]
+            # out.embeddings: (1, L+2, 1536) incl. <bos>/<eos>; strip them
+            per_res = out.embeddings.squeeze(0)[1:-1]
         if per_res.shape[0] != len(window_seq):
             raise RuntimeError(f"{acc}: ESM3 returned {per_res.shape[0]} residues, expected {len(window_seq)}")
         vecs = per_res.float().cpu().numpy()
