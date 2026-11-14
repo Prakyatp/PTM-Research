@@ -186,9 +186,20 @@ def main():
     # ---------- forward passes -----------------------------------------------
     todo = [(i, w) for i, w in enumerate(work) if not done[i]]
     t0, last_report = time.time(), 0
+    # ESM3 expects a full backbone coordinate tensor shaped (L, 37, 3) -- one slot per
+    # atom in the "atom37" convention, even though we only have CA. The atom37 index
+    # for CA is 1 (order: N, CA, C, CB, O, ...). Everything else is NaN, which is how
+    # the library marks "atom not present" and skips those positions in normalization.
+    ATOM37_CA = 1
+    N_ATOMS_37 = 37
+
     for n, (work_i, (acc, window_seq, win_coords, members)) in enumerate(todo, 1):
-        # Build an ESMProtein with BOTH modalities; model.encode() tokenises each one.
-        protein = ESMProtein(sequence=window_seq, coordinates=torch.from_numpy(win_coords))
+        # win_coords: (L, 3) -> atom37 tensor (L, 37, 3) with CA filled, rest NaN
+        L = win_coords.shape[0]
+        atom37 = torch.full((L, N_ATOMS_37, 3), float("nan"))
+        atom37[:, ATOM37_CA, :] = torch.from_numpy(win_coords)
+
+        protein = ESMProtein(sequence=window_seq, coordinates=atom37)
         with torch.no_grad():
             tok = model.encode(protein)      # ESMProteinTensor on CPU
             # forward() expects tensors on the model's device, each shaped (1, L+2)
