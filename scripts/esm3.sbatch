@@ -30,4 +30,4 @@ python -c "import esm; from esm.models.esm3 import ESM3" 2>/dev/null || \
 
 nvidia-smi || { echo "no GPU visible"; exit 1; }
 
-python scripts/extract_esm3.py --fp16
+python scripts/extract_esm3.py
