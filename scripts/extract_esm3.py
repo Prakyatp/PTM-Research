@@ -179,9 +179,15 @@ def main():
     from esm.models.esm3 import ESM3
     from esm.sdk.api import ESMProtein
     print(f"loading {MODEL_NAME} ...", flush=True)
+    # ESM3's checkpoint stores weights in bfloat16 by default. Our input tensors
+    # (sequence tokens, structure tokens, plddt rbf) come out of .encode() in
+    # float32. That mismatch blows up inside plddt_projection. Force the whole
+    # model to the chosen precision so everything agrees.
     model = ESM3.from_pretrained(MODEL_NAME).to(device).eval()
     if args.fp16:
         model = model.half()
+    else:
+        model = model.float()        # cast bf16 weights -> fp32 to match inputs
 
     # ---------- forward passes -----------------------------------------------
     todo = [(i, w) for i, w in enumerate(work) if not done[i]]
