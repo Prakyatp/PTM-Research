@@ -156,8 +156,10 @@ def main():
         assert not set(fit.UniProt) & set(te.UniProt), f"{ds}: train/test protein leak"
 
         # Carve validation OUT OF TRAIN at protein level. Deterministic by run seed.
+        # Same RNG seed as Milestone 2's train_cdhit.py so the validation proteins
+        # match exactly for each run.
         for run in range(args.runs):
-            rng = np.random.default_rng(1000 + run)
+            rng = np.random.default_rng(run)
             train_prot = np.array(sorted(set(fit.UniProt)))
             n_val = max(int(len(train_prot) * args.val_fraction), 1)
             val_prot = set(rng.choice(train_prot, size=n_val, replace=False))
