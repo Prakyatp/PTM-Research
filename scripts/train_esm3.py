@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Train MLP on ESM3 (seq+structure) embeddings; mirror Milestone 2's ESM-2 run exactly.
+"""Train MLP on ESM3 (seq+structure) embeddings using Milestone 2's CD-HIT split.
 
-For each dataset (PXD / MSV7 / MSV8), train on High-B train, test on High-B test, over
-3 seeds. Same architecture (1536->512->1), same loss, same early stopping, same metric
-reporting as train_cdhit.py. The ONLY things that differ from the ESM-2 run are the
-input dimension (1536 vs 1280) and the embeddings themselves. Any change in MCC/AUROC
-is attributable to the sequence+structure encoder.
+For each dataset (PXD / MSV7 / MSV8) we take the SAME train/test assignment Dukka's
+CD-HIT clustering produced for Milestone 2 (data_cdhit/levels.csv.gz, level='high').
+That way the only variable between Milestone 2 and Milestone 3 is the encoder:
+
+    Milestone 2:  ESM-2 (1280-d, sequence only)       + CD-HIT split + same MLP
+    Milestone 3:  ESM3  (1536-d, sequence+structure)  + CD-HIT split + same MLP
+
+Sites whose proteins had no AlphaFold structure were dropped from the ESM3 embedding
+store; they are reported as a per-dataset coverage number and excluded from both
+train and test. That keeps the comparison honest.
 
 Inputs
     outputs_esm3/embeddings.npy          float32 (n_sites, 1536)
     outputs_esm3/embedding_index.csv.gz  UniProt, Position_Old, Position_New
-    outputs/{DS}_high_B.csv              our Milestone 2 High-B labels
-
-The embedding store already excludes Ambiguous rows (filtered in extract_esm3.py).
+    data_cdhit/levels.csv.gz             dataset, level, split, UniProt, Position_Old, Target
 """
 import argparse
 import copy
@@ -100,11 +103,13 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--emb", default="outputs_esm3/embeddings.npy")
     ap.add_argument("--index", default="outputs_esm3/embedding_index.csv.gz")
-    ap.add_argument("--high_dir", default="outputs")
-    ap.add_argument("--high_variant", default="B")
-    ap.add_argument("--out", default="outputs_esm3/results_high_B.csv")
+    ap.add_argument("--levels", default="data_cdhit/levels.csv.gz")
+    ap.add_argument("--level", default="high", choices=["high", "low"])
+    ap.add_argument("--out", default="outputs_esm3/results_cdhit_high.csv")
     ap.add_argument("--runs", type=int, default=3)
-    ap.add_argument("--val_fraction", type=float, default=0.1)
+    ap.add_argument("--val_fraction", type=float, default=0.1,
+                    help="fraction of TRAIN proteins carved out for early stopping")
+    ap.add_argument("--ambiguous", choices=["drop", "positive"], default="drop")
     ap.add_argument("--cpu", action="store_true")
     args = ap.parse_args()
 
@@ -116,52 +121,64 @@ def main():
     idx = pd.read_csv(args.index)
     assert len(emb) == len(idx)
     row_of = {k: i for i, k in enumerate(zip(idx.UniProt, idx.Position_Old))}
-    print(f"device: {device} | embeddings {emb.shape}\n", flush=True)
+    print(f"device: {device} | embeddings {emb.shape}", flush=True)
+    print(f"split source: {args.levels} (level={args.level})\n", flush=True)
+
+    lv = pd.read_csv(args.levels)
+    lv = lv[lv.level == args.level].copy()
+    if args.ambiguous == "drop":
+        lv = lv[lv.Target != "Ambiguous"]
+    lv["y"] = (lv.Target == "Positive").astype(int)
+    if args.ambiguous == "positive":
+        lv.loc[lv.Target == "Ambiguous", "y"] = 1
 
     rows = []
     for ds in DATASETS:
-        h = pd.read_csv(f"{args.high_dir}/{ds}_high_{args.high_variant}.csv",
-                        usecols=["UniProt", "Position_Old", "Target"])
-        h = h[h.Target != "Ambiguous"].copy()
-        h["y"] = (h.Target == "Positive").astype(int)
-        # some sites' proteins had no structure and were excluded from the embedding store
-        before = len(h)
+        h = lv[lv.dataset == ds].copy()
         h["row"] = [row_of.get(k) for k in zip(h.UniProt, h.Position_Old)]
+        n_before = len(h)
         h = h[h.row.notna()].copy()
         h["row"] = h.row.astype(int)
-        print(f"{ds}: {before:,} sites -> {len(h):,} with structure "
-              f"({len(h)/before:.1%}), "
+        n_after = len(h)
+        n_train = int((h.split == "train").sum())
+        n_test = int((h.split == "test").sum())
+        print(f"{ds}: {n_before:,} CD-HIT sites -> {n_after:,} with ESM3 embedding "
+              f"({n_after/max(n_before,1):.1%}), "
+              f"train={n_train:,} test={n_test:,}, "
               f"{int(h.y.sum()):,} positive, {h.UniProt.nunique():,} proteins", flush=True)
 
-        # CV-free protein-level split: same as his CD-HIT style (random 80/20 over proteins)
-        for run in range(args.runs):
-            rng = np.random.default_rng(run)
-            proteins = np.array(sorted(set(h.UniProt)))
-            n_test = max(int(len(proteins) * 0.20), 1)
-            test_prot = set(rng.choice(proteins, size=n_test, replace=False))
-            train_prot = [p for p in proteins if p not in test_prot]
-            n_val = max(int(len(train_prot) * args.val_fraction), 1)
-            val_prot = set(rng.choice(np.array(train_prot), size=n_val, replace=False))
+        fit = h[h.split == "train"].copy()
+        te = h[h.split == "test"].copy()
+        if len(fit) == 0 or len(te) == 0:
+            print(f"  {ds}: empty train or test, skipping"); continue
+        if fit.y.nunique() < 2 or te.y.nunique() < 2:
+            print(f"  {ds}: degenerate labels, skipping"); continue
+        assert not set(fit.UniProt) & set(te.UniProt), f"{ds}: train/test protein leak"
 
-            is_test = h.UniProt.isin(test_prot).values
-            is_val = h.UniProt.isin(val_prot).values
-            is_fit = ~(is_test | is_val)
-            fit, va, te = h[is_fit], h[is_val], h[is_test]
-            if va.y.nunique() < 2 or te.y.nunique() < 2:
-                print(f"  {ds} run {run}: skipped, degenerate split"); continue
-            assert not (set(fit.UniProt) | set(va.UniProt)) & set(te.UniProt), "leak"
+        # Carve validation OUT OF TRAIN at protein level. Deterministic by run seed.
+        for run in range(args.runs):
+            rng = np.random.default_rng(1000 + run)
+            train_prot = np.array(sorted(set(fit.UniProt)))
+            n_val = max(int(len(train_prot) * args.val_fraction), 1)
+            val_prot = set(rng.choice(train_prot, size=n_val, replace=False))
+            is_val = fit.UniProt.isin(val_prot).values
+            tr_sub, va_sub = fit[~is_val], fit[is_val]
+            if va_sub.y.nunique() < 2:
+                print(f"  {ds} run {run}: degenerate val split, skipping"); continue
 
             t0 = time.time()
-            Xtr = gather(emb, fit.row.values)
-            Xva = gather(emb, va.row.values)
+            Xtr = gather(emb, tr_sub.row.values)
+            Xva = gather(emb, va_sub.row.values)
             Xte = gather(emb, te.row.values)
             sc = StandardScaler().fit(Xtr)
             Xtr, Xva, Xte = sc.transform(Xtr), sc.transform(Xva), sc.transform(Xte)
-            pred, ep, best_val = fit_mlp(Xtr, fit.y.values, Xva, va.y.values, run, device)
-            thr = best_threshold(va.y.values, pred(Xva))
+            pred, ep, best_val = fit_mlp(Xtr, tr_sub.y.values, Xva, va_sub.y.values,
+                                         run, device)
+            thr = best_threshold(va_sub.y.values, pred(Xva))
             m = score(te.y.values, pred(Xte), thr)
-            rows.append(dict(dataset=ds, run=run, high_variant=args.high_variant,
-                             threshold=round(thr, 2), n_train=len(fit), epochs_run=ep,
+            rows.append(dict(dataset=ds, run=run, level=args.level,
+                             threshold=round(thr, 2), n_train=len(tr_sub),
+                             n_val=len(va_sub), epochs_run=ep,
                              best_val_auprc=round(best_val, 4), **m))
             print(f"  {ds} run {run}: MCC {m['MCC']:.3f}  AUROC {m['AUROC']:.3f}  "
                   f"AUPRC {m['AUPRC']:.3f} (chance {m['chance_AUPRC']:.2f})  "

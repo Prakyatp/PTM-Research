@@ -23,4 +23,6 @@ python -c "import sklearn" 2>/dev/null || pip install -q scikit-learn
 
 nvidia-smi || { echo "no GPU"; exit 1; }
 
+[ -f data_cdhit/levels.csv.gz ] || { echo "missing data_cdhit/levels.csv.gz"; exit 1; }
+
 python scripts/train_esm3.py
