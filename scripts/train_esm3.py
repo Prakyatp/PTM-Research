@@ -101,17 +101,30 @@ def fit_mlp(Xtr, ytr, Xva, yva, seed, device, epochs=100, patience=10, batch_siz
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--emb", default="outputs_esm3/embeddings.npy")
-    ap.add_argument("--index", default="outputs_esm3/embedding_index.csv.gz")
+    ap.add_argument("--mode", default=None, choices=["seq", "struct", "both"],
+                    help="shortcut: picks per-mode defaults for --emb/--index/--out")
+    ap.add_argument("--emb", default=None)
+    ap.add_argument("--index", default=None)
     ap.add_argument("--levels", default="data_cdhit/levels.csv.gz")
     ap.add_argument("--level", default="high", choices=["high", "low"])
-    ap.add_argument("--out", default="outputs_esm3/results_cdhit_high.csv")
+    ap.add_argument("--out", default=None)
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--val_fraction", type=float, default=0.1,
                     help="fraction of TRAIN proteins carved out for early stopping")
     ap.add_argument("--ambiguous", choices=["drop", "positive"], default="drop")
     ap.add_argument("--cpu", action="store_true")
     args = ap.parse_args()
+
+    # Mode shortcut: pick canonical per-mode file paths unless explicitly set.
+    if args.mode is not None:
+        tag = args.mode
+        if args.emb is None:    args.emb   = f"outputs_esm3/embeddings_{tag}.npy"
+        if args.index is None:  args.index = f"outputs_esm3/embedding_index_{tag}.csv.gz"
+        if args.out is None:    args.out   = f"outputs_esm3/results_cdhit_high_{tag}.csv"
+    else:
+        if args.emb is None:    args.emb   = "outputs_esm3/embeddings.npy"
+        if args.index is None:  args.index = "outputs_esm3/embedding_index.csv.gz"
+        if args.out is None:    args.out   = "outputs_esm3/results_cdhit_high.csv"
 
     if not torch.cuda.is_available() and not args.cpu:
         sys.exit("no GPU visible; pass --cpu to run on CPU anyway")

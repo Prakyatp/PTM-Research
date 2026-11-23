@@ -1,28 +1,27 @@
 #!/usr/bin/env python3
-"""Run frozen ESM3 (open small) over our High proteins and save one 1536-d vector per site.
+"""Run frozen ESM3 over our High proteins and save one 1536-d vector per site.
 
-This is the multimodal analogue of extract_cdhit.py. Where that script took sequence only,
-this one takes sequence PLUS structure (via CA coordinates from AlphaFold). ESM3 encodes
-both and we read out the per-residue representation at every labelled K.
+This version does three things the first pass didn't:
 
-Pipeline, per protein:
+  1. Loads the FULL BACKBONE (N, CA, C) from structure/alphafold_backbone.csv.gz
+     instead of just CA. The previous CA-only run silently neutralised the
+     structure track because ESM3's VQ-VAE needs 3 atoms to build a per-residue
+     frame (see esm/models/vqvae.py line 213: `assert ..., "need N, CA, C"`).
 
-    FASTA sequence   ─────────────────┐
-                                      ├─►  ESM3 forward  ─►  per-residue (seq_len, 1536)
-    AlphaFold CA coordinates  ────────┘      (frozen)
+  2. Fills the atom37 slots 0, 1, 2 with N, CA, C respectively. The remaining 34
+     slots stay NaN (sidechain atoms are optional for ESM3 and tokenisation
+     still works without them).
 
-Sequence and coordinates must be aligned residue-for-residue. We already verified this
-protein-by-protein in parse_pdb_coords.py, so we trust the alignment here.
+  3. Supports three ablation modes via --mode:
 
-Window: 2048 residues (ESM3's native training length). Centred on the site for long
-proteins -- same trim_seq rule as the ESM-2 script, just a bigger window.
+       seq      sequence only, no structure passed             -> ESM3-sequence-only
+       struct   structure only, sequence tokens replaced with  -> ESM3-structure-only
+                mask tokens after model.encode()
+       both     full multimodal (sequence + structure)         -> ESM3-both
 
-Resumable: progress tracked in a companion .done.npy so a walltime kill only loses the
-batch in flight.
-
-Outputs
-    outputs_esm3/embeddings.npy          float32 (n_sites, 1536), row-aligned to the index
-    outputs_esm3/embedding_index.csv.gz  dataset, UniProt, Position_Old, Position_New
+Output goes to outputs_esm3/embeddings_{MODE}.npy and
+outputs_esm3/embedding_index_{MODE}.csv.gz. Resumable via a per-mode
+embeddings_{MODE}.done.npy state file.
 """
 import argparse
 import gzip
@@ -36,17 +35,16 @@ import pandas as pd
 import torch
 
 MODEL_NAME = "esm3_sm_open_v1"
-HIDDEN = 1536            # ESM3 small's per-residue dim
-WINDOW = 2048            # native training length for open-small
+HIDDEN = 1536
+WINDOW = 2048
 HALF = (WINDOW - 1) // 2
+
+# atom37 slot indices (N, CA, C, CB, O, ...)
+SLOT_N, SLOT_CA, SLOT_C = 0, 1, 2
+N_ATOMS_37 = 37
 
 
 def trim_one(seq, pos):
-    """Same four-case rule we used for ESM-2, but with a 2048-residue window.
-
-    Returns (window_seq, position_in_window, start_offset_0based, case).
-    start_offset is where the window begins in the full protein (0-based).
-    """
     L = len(seq)
     if L <= WINDOW:
         return seq, pos, 0, "full"
@@ -76,33 +74,65 @@ def load_fasta(path):
     return seqs
 
 
-def load_coords(path):
-    """{UniProt: (positions_1based array, coords (N,3) array)} from the parsed CSV."""
+def load_backbone(path):
+    """{UniProt: (positions_1based, N_coords, CA_coords, C_coords)} from the backbone CSV."""
     print(f"loading {path} ...", flush=True)
     d = pd.read_csv(path)
+    needed = ["UniProt", "Position", "N_x", "N_y", "N_z",
+              "CA_x", "CA_y", "CA_z", "C_x", "C_y", "C_z"]
+    for c in needed:
+        if c not in d.columns:
+            sys.exit(f"{path} is missing column {c!r}; did you run parse_pdb_backbone.py?")
     out = {}
     for acc, g in d.groupby("UniProt", sort=False):
         g = g.sort_values("Position")
-        out[acc] = (g.Position.values, g[["x", "y", "z"]].values.astype(np.float32))
-    print(f"  {len(out):,} proteins with structure")
+        out[acc] = (
+            g.Position.values,
+            g[["N_x", "N_y", "N_z"]].values.astype(np.float32),
+            g[["CA_x", "CA_y", "CA_z"]].values.astype(np.float32),
+            g[["C_x", "C_y", "C_z"]].values.astype(np.float32),
+        )
+    print(f"  {len(out):,} proteins with N/CA/C backbone")
     return out
+
+
+def resolve_mask_id(model):
+    """Find ESM3's sequence-mask token id. Try constants first, fall back to tokenizer."""
+    try:
+        from esm.utils.constants import esm3 as C
+        for name in ("SEQUENCE_MASK_TOKEN", "SEQ_MASK_TOKEN_ID", "MASK_TOKEN_ID"):
+            if hasattr(C, name):
+                v = getattr(C, name)
+                if isinstance(v, int):
+                    return v
+    except Exception:
+        pass
+    try:
+        tok = model.tokenizers.sequence
+        if hasattr(tok, "mask_token_id"):
+            return int(tok.mask_token_id)
+    except Exception:
+        pass
+    # ESM-family common default
+    return 32
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--mode", required=True, choices=["seq", "struct", "both"],
+                    help="which tracks to feed ESM3: sequence, structure, or both")
     ap.add_argument("--fasta", default="data/human.fasta.gz")
-    ap.add_argument("--coords", default="structure/alphafold_coords.csv.gz")
-    ap.add_argument("--high_dir", default="outputs",
-                    help="where PXD_high_B.csv etc. live")
+    ap.add_argument("--coords", default="structure/alphafold_backbone.csv.gz",
+                    help="backbone CSV from parse_pdb_backbone.py (N/CA/C per residue)")
+    ap.add_argument("--high_dir", default="outputs")
     ap.add_argument("--out_dir", default="outputs_esm3")
-    ap.add_argument("--fp16", action="store_true",
-                    help="half precision (recommended for A100 to fit memory)")
     ap.add_argument("--report_every", type=int, default=100)
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
+    mode = args.mode
 
-    # ---------- build the index of every site we need to embed --------------
+    # ---------- labels / sites ----------
     high_files = sorted(f for f in os.listdir(args.high_dir)
                         if f.endswith("_high_B.csv") and not f.startswith("Merged"))
     assert high_files, "no *_high_B.csv files found"
@@ -113,26 +143,30 @@ def main():
         d["dataset"] = ds
         frames.append(d)
     labels = pd.concat(frames, ignore_index=True)
-    labels = labels[labels.Target != "Ambiguous"]      # ignore the 160/387/618 contradictory sites
+    labels = labels[labels.Target != "Ambiguous"]
     print(f"{len(labels):,} site rows across {len(high_files)} High-B files", flush=True)
 
     fasta = load_fasta(args.fasta)
-    coords_of = load_coords(args.coords)
 
-    # drop sites whose protein has no AlphaFold structure (the ~1% that 404'd or mismatched)
+    # Structure is only loaded for modes that need it.
+    coords_of = load_backbone(args.coords) if mode in ("struct", "both") else None
+
     before = labels.UniProt.nunique()
-    labels = labels[labels.UniProt.isin(coords_of)]
     labels = labels[labels.UniProt.isin(fasta)]
-    print(f"proteins: {before:,} -> {labels.UniProt.nunique():,} after dropping no-structure "
-          f"({len(labels):,} sites remain)")
+    if coords_of is not None:
+        labels = labels[labels.UniProt.isin(coords_of)]
+        reason = "no backbone"
+    else:
+        reason = "no FASTA"
+    print(f"proteins: {before:,} -> {labels.UniProt.nunique():,} "
+          f"after dropping {reason} ({len(labels):,} sites remain)")
 
-    # unique sites = (UniProt, Position_Old); extract once, reuse across (dataset, label) rows
     unique_sites = labels.drop_duplicates(["UniProt", "Position_Old"]).reset_index(drop=True)
     n_sites = len(unique_sites)
     print(f"distinct sites to embed: {n_sites:,}\n")
 
-    # group by the window they share -- same cost-saving idea as ESM-2
-    windows = defaultdict(list)       # (UniProt, window_start_0based) -> [(row_i, residue_index_0based)]
+    # ---------- group sites by window ----------
+    windows = defaultdict(list)
     for row_i, (acc, pos) in enumerate(zip(unique_sites.UniProt, unique_sites.Position_Old)):
         _, new_pos, start0, _ = trim_one(fasta[acc], int(pos))
         windows[(acc, start0)].append((row_i, new_pos - 1))
@@ -141,82 +175,85 @@ def main():
     for (acc, start0), members in windows.items():
         seq = fasta[acc]
         window_seq = seq[start0: start0 + min(len(seq) - start0, WINDOW)]
-        positions_full, xyz_full = coords_of[acc]
-        # subset coords to the window. positions in coords are 1-based.
-        win_mask = (positions_full >= start0 + 1) & (positions_full <= start0 + len(window_seq))
-        win_coords = xyz_full[win_mask]
-        assert win_coords.shape[0] == len(window_seq), \
-            f"{acc}: coords/seq length mismatch after windowing ({win_coords.shape[0]} vs {len(window_seq)})"
+        if coords_of is not None:
+            positions_full, n_xyz, ca_xyz, c_xyz = coords_of[acc]
+            mask = (positions_full >= start0 + 1) & (positions_full <= start0 + len(window_seq))
+            assert mask.sum() == len(window_seq), \
+                f"{acc}: coord/seq mismatch ({mask.sum()} vs {len(window_seq)})"
+            win = (n_xyz[mask], ca_xyz[mask], c_xyz[mask])
+        else:
+            win = None
         for _row_i, within in members:
             assert window_seq[within] == "K", f"{acc}: window idx {within} is not K"
-        work.append((acc, window_seq, win_coords, members))
-    work.sort(key=lambda t: len(t[1]), reverse=True)    # longest first, OOM surfaces early
+        work.append((acc, window_seq, win, members))
+    work.sort(key=lambda t: len(t[1]), reverse=True)
     print(f"{len(work):,} unique windows (= forward passes)", flush=True)
 
-    # ---------- allocate / resume the memmap ---------------------------------
-    out_path = f"{args.out_dir}/embeddings.npy"
-    done_path = f"{args.out_dir}/embeddings.done.npy"
+    # ---------- memmap / resume ----------
+    tag = mode
+    out_path = f"{args.out_dir}/embeddings_{tag}.npy"
+    done_path = f"{args.out_dir}/embeddings_{tag}.done.npy"
     if os.path.exists(out_path) and os.path.exists(done_path):
         emb = np.lib.format.open_memmap(out_path, mode="r+")
         done = np.load(done_path)
         assert emb.shape == (n_sites, HIDDEN) and len(done) == len(work), \
-            "resume shape mismatch -- delete the two files to restart"
+            f"resume shape mismatch; delete {out_path} and {done_path} to restart"
         print(f"resuming: {int(done.sum()):,}/{len(work):,} windows already done")
     else:
-        emb = np.lib.format.open_memmap(out_path, mode="w+", dtype=np.float32, shape=(n_sites, HIDDEN))
+        emb = np.lib.format.open_memmap(out_path, mode="w+",
+                                        dtype=np.float32, shape=(n_sites, HIDDEN))
         done = np.zeros(len(work), dtype=bool)
 
-    # ---------- load the model -----------------------------------------------
     if not torch.cuda.is_available():
-        sys.exit("need a GPU -- submit as a GPU job, don't run on the login node")
+        sys.exit("need a GPU -- submit as a GPU job")
     device = torch.device("cuda")
     print(f"device: {torch.cuda.get_device_name(0)}", flush=True)
 
-    # ESM3's own library handles the sequence + structure tokenisation. The high-level
-    # forward_and_sample() is for generation; for embeddings we go one level down:
-    # encode() turns the ESMProtein into tokenised tensors, then model.forward() returns
-    # per-residue hidden states.
     from esm.models.esm3 import ESM3
     from esm.sdk.api import ESMProtein
     print(f"loading {MODEL_NAME} ...", flush=True)
-    # ESM3's checkpoint stores weights in bfloat16 by default. Our input tensors
-    # (sequence tokens, structure tokens, plddt rbf) come out of .encode() in
-    # float32. That mismatch blows up inside plddt_projection. Force the whole
-    # model to the chosen precision so everything agrees.
-    model = ESM3.from_pretrained(MODEL_NAME).to(device).eval()
-    if args.fp16:
-        model = model.half()
-    else:
-        model = model.float()        # cast bf16 weights -> fp32 to match inputs
+    model = ESM3.from_pretrained(MODEL_NAME).to(device).eval().float()
+    MASK_ID = resolve_mask_id(model)
+    print(f"mode = {mode}  (sequence mask token id = {MASK_ID})", flush=True)
 
-    # ---------- forward passes -----------------------------------------------
+    # ---------- forward passes ----------
     todo = [(i, w) for i, w in enumerate(work) if not done[i]]
     t0, last_report = time.time(), 0
-    # ESM3 expects a full backbone coordinate tensor shaped (L, 37, 3) -- one slot per
-    # atom in the "atom37" convention, even though we only have CA. The atom37 index
-    # for CA is 1 (order: N, CA, C, CB, O, ...). Everything else is NaN, which is how
-    # the library marks "atom not present" and skips those positions in normalization.
-    ATOM37_CA = 1
-    N_ATOMS_37 = 37
+    for n, (work_i, (acc, window_seq, win, members)) in enumerate(todo, 1):
+        L = len(window_seq)
 
-    for n, (work_i, (acc, window_seq, win_coords, members)) in enumerate(todo, 1):
-        # win_coords: (L, 3) -> atom37 tensor (L, 37, 3) with CA filled, rest NaN
-        L = win_coords.shape[0]
-        atom37 = torch.full((L, N_ATOMS_37, 3), float("nan"))
-        atom37[:, ATOM37_CA, :] = torch.from_numpy(win_coords)
+        # Build the ESMProtein input depending on mode.
+        atom37 = None
+        if win is not None:
+            n_xyz, ca_xyz, c_xyz = win
+            atom37 = torch.full((L, N_ATOMS_37, 3), float("nan"))
+            atom37[:, SLOT_N, :]  = torch.from_numpy(n_xyz)
+            atom37[:, SLOT_CA, :] = torch.from_numpy(ca_xyz)
+            atom37[:, SLOT_C, :]  = torch.from_numpy(c_xyz)
 
-        protein = ESMProtein(sequence=window_seq, coordinates=atom37)
+        if mode == "seq":
+            protein = ESMProtein(sequence=window_seq)
+        else:
+            protein = ESMProtein(sequence=window_seq, coordinates=atom37)
+
         with torch.no_grad():
-            tok = model.encode(protein)      # ESMProteinTensor on CPU
-            # forward() expects tensors on the model's device, each shaped (1, L+2)
-            out = model.forward(
-                sequence_tokens=tok.sequence.unsqueeze(0).to(device),
-                structure_tokens=tok.structure.unsqueeze(0).to(device),
-            )
-            # out.embeddings: (1, L+2, 1536) incl. <bos>/<eos>; strip them
-            per_res = out.embeddings.squeeze(0)[1:-1]
-        if per_res.shape[0] != len(window_seq):
-            raise RuntimeError(f"{acc}: ESM3 returned {per_res.shape[0]} residues, expected {len(window_seq)}")
+            tok = model.encode(protein)
+            seq_tok = tok.sequence.unsqueeze(0).to(device)
+            if mode == "struct":
+                # Blank out every real amino acid; keep the <bos> and <eos> boundaries
+                # so position accounting still works. seq_tok is shape (1, L+2).
+                mask_row = torch.full_like(seq_tok, MASK_ID)
+                mask_row[0, 0]  = seq_tok[0, 0]           # keep <bos>
+                mask_row[0, -1] = seq_tok[0, -1]          # keep <eos>
+                seq_tok = mask_row
+            fwd_kwargs = dict(sequence_tokens=seq_tok)
+            if mode in ("struct", "both"):
+                fwd_kwargs["structure_tokens"] = tok.structure.unsqueeze(0).to(device)
+            out = model.forward(**fwd_kwargs)
+            per_res = out.embeddings.squeeze(0)[1:-1]     # strip <bos>/<eos>
+
+        if per_res.shape[0] != L:
+            raise RuntimeError(f"{acc}: ESM3 returned {per_res.shape[0]} residues, expected {L}")
         vecs = per_res.float().cpu().numpy()
         for row_i, within in members:
             emb[row_i] = vecs[within]
@@ -231,16 +268,17 @@ def main():
                   f"{rate:.2f} win/s  eta {eta:.0f} min", flush=True)
             last_report = n
 
-    # ---------- write the index ----------------------------------------------
+    # ---------- write index ----------
     emb.flush(); np.save(done_path, done)
-    index_path = f"{args.out_dir}/embedding_index.csv.gz"
+    index_path = f"{args.out_dir}/embedding_index_{tag}.csv.gz"
     unique_sites[["UniProt", "Position_Old"]].assign(
-        Position_New=[trim_one(fasta[u], int(p))[1] for u, p in zip(unique_sites.UniProt, unique_sites.Position_Old)]
+        Position_New=[trim_one(fasta[u], int(p))[1]
+                      for u, p in zip(unique_sites.UniProt, unique_sites.Position_Old)]
     ).to_csv(index_path, index=False, compression="gzip")
 
     arr = np.load(out_path, mmap_mode="r")
     sample = np.asarray(arr[::max(1, n_sites // 20000)])
-    print(f"\n{out_path}: {arr.shape}, sampled std {sample.std():.4f}")
+    print(f"\n{out_path}: {arr.shape}, sampled std {sample.std():.4f}  (mode={mode})")
     print(f"{index_path}: {len(unique_sites):,} rows")
 
 
