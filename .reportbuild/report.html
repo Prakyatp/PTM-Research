@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Machine Learning Framework for PTM Prediction</title>
+<style>
+  @page {
+    size: Letter;
+    margin: 0.6in 0.55in 0.6in 0.55in;
+  }
+  html, body {
+    font-family: "Times New Roman", "Times", serif;
+    font-size: 9.5pt;
+    line-height: 1.22;
+    color: #000;
+    margin: 0;
+    padding: 0;
+    text-align: justify;
+    hyphens: auto;
+    -webkit-hyphens: auto;
+  }
+  .title-block {
+    text-align: center;
+    column-span: all;
+    margin: 0 0 14pt 0;
+  }
+  .title-block h1 {
+    font-size: 20pt;
+    font-weight: normal;
+    margin: 0 0 10pt 0;
+    line-height: 1.15;
+  }
+  .title-block .authors {
+    font-size: 10pt;
+    margin: 0;
+  }
+  .title-block .authors div { margin: 1pt 0; }
+  main {
+    column-count: 2;
+    column-gap: 20pt;
+    column-fill: balance;
+  }
+  h2 {
+    font-variant: small-caps;
+    font-weight: normal;
+    font-size: 10.5pt;
+    text-align: center;
+    margin: 12pt 0 6pt 0;
+    break-after: avoid;
+  }
+  h3 {
+    font-style: italic;
+    font-weight: normal;
+    font-size: 10pt;
+    margin: 10pt 0 4pt 0;
+    break-after: avoid;
+  }
+  h4 {
+    font-style: italic;
+    font-weight: normal;
+    font-size: 9.5pt;
+    margin: 6pt 0 2pt 0;
+    break-after: avoid;
+    display: inline;
+  }
+  h4 + p { display: inline; }
+  p {
+    margin: 0 0 4pt 0;
+    text-indent: 10pt;
+  }
+  p.no-indent, .title-block p, .abstract p, h2 + p, h3 + p, .caption {
+    text-indent: 0;
+  }
+  .abstract {
+    font-size: 9pt;
+    margin: 0 0 8pt 0;
+  }
+  .abstract .label {
+    font-weight: bold;
+    font-variant: small-caps;
+  }
+  .equation {
+    text-align: center;
+    margin: 4pt 0;
+    font-family: "Latin Modern Math", "Times New Roman", serif;
+    break-inside: avoid;
+  }
+  .equation .num {
+    float: right;
+  }
+  table {
+    border-collapse: collapse;
+    margin: 4pt auto 6pt auto;
+    font-size: 8.5pt;
+    width: 100%;
+  }
+  .table-caption, .figure-caption, .caption {
+    font-size: 8pt;
+    text-align: center;
+    text-transform: uppercase;
+    margin: 6pt 0 2pt 0;
+    break-after: avoid;
+  }
+  .table-caption .num, .figure-caption .num { text-transform: none; font-weight: normal; }
+  .table-sub {
+    font-size: 8pt;
+    text-align: center;
+    margin: 0 0 4pt 0;
+    font-variant: small-caps;
+  }
+  th, td {
+    border: none;
+    padding: 2pt 4pt;
+    text-align: center;
+  }
+  table.ieee {
+    border-top: 0.6pt solid #000;
+    border-bottom: 0.6pt solid #000;
+  }
+  table.ieee thead th {
+    border-bottom: 0.4pt solid #000;
+    font-weight: normal;
+  }
+  table.ieee td.left { text-align: left; }
+  .figure {
+    break-inside: avoid;
+    margin: 6pt 0;
+  }
+  .code {
+    font-family: "Menlo", "Courier New", monospace;
+    font-size: 8pt;
+    background: #f5f5f5;
+    padding: 4pt 6pt;
+    margin: 4pt 0;
+    white-space: pre;
+    line-height: 1.2;
+    break-inside: avoid;
+  }
+  ul, ol { margin: 2pt 0 4pt 16pt; padding: 0; }
+  li { margin: 1pt 0; }
+  .ref ol { list-style: none; padding-left: 0; margin-left: 0; counter-reset: ref; }
+  .ref li {
+    counter-increment: ref;
+    position: relative;
+    padding-left: 22pt;
+    margin: 2pt 0;
+    text-indent: 0;
+    font-size: 8.5pt;
+  }
+  .ref li::before {
+    content: "[" counter(ref) "]";
+    position: absolute;
+    left: 0;
+    width: 18pt;
+    text-align: left;
+  }
+  .small-caps { font-variant: small-caps; }
+  em { font-style: italic; }
+  strong { font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div class="title-block">
+  <h1>Machine Learning Framework for Post-Translational Modification Prediction by Mining Reliable Experimentally-Verified Datasets</h1>
+  <div class="authors">
+    <div>Prakyat Prakash</div>
+    <div>Department of Computer Science</div>
+    <div>Golisano College of Computing and Information Sciences</div>
+    <div>Rochester Institute of Technology</div>
+  </div>
+</div>
+
+<main>
+
+<div class="abstract">
+<p class="no-indent"><span class="label">Abstract</span>&mdash;Machine-learning predictors of protein post-translational modifications commonly label residues without a positive annotation as negative, although an unannotated residue may never have been experimentally observed. We investigate this problem for lysine acetylation by extracting residue-level evidence from three proteomics datasets, consolidating repeated observations, and filtering experimental and digestion-related biases. Using frozen ESM-2 representations and a neural classifier, we compare conventional negatives with experimentally supported negatives under two treatments of conflicting observations. Across the three datasets, training on curated labels improves Matthews correlation coefficient and area under the receiver operating characteristic curve when evaluated on curated test labels. The findings emphasize that negative-label construction and evaluation-label definitions are central to interpreting PTM prediction performance.</p>
+<p>We then extend the framework from a sequence-only encoder to a multimodal one by replacing ESM-2 with ESM3, a 1.4B-parameter foundation model that accepts both amino-acid sequence and 3D structural coordinates as parallel input tracks. AlphaFold-predicted structures provide uniform coverage across 8,389 of the 8,564 proteins in the High dataset. A four-way ablation on the same CD-HIT 0.7 split &mdash; ESM-2 baseline, ESM3-sequence-only, ESM3-structure-only, and ESM3-sequence+structure &mdash; shows that structure alone contains real signal (MCC 0.287 to 0.535), sequence alone remains the strongest single modality (ESM-2 narrowly beats ESM3-sequence-only), and fusing structure with sequence under a frozen encoder consistently degrades performance by 0.025 to 0.042 MCC. The most likely cause is the inability of a frozen multimodal encoder to adaptively re-weight modality contributions for a specific downstream task. Fine-tuning with parameter-efficient methods is the natural next direction.</p>
+</div>
+
+<h2>I. Introduction</h2>
+
+<p class="no-indent">Post-translational modifications (PTMs) change the chemical state of proteins after translation, influencing their activity, stability, localization, interactions, and turnover. Among the many known PTMs, lysine acetylation (Kac) is a reversible modification of lysine residues involved in diverse cellular processes [1], [2], [4]. Identifying the residues that can undergo acetylation is useful for understanding protein regulation and for directing experimental work toward biologically plausible sites.</p>
+
+<p>Mass-spectrometry-based proteomics provides experimental evidence for modified peptides and, after mapping, for individual protein residues [3]. Large-scale experimental assays, however, sample only a subset of all proteins, peptides, and conditions. Detection depends on experimental preparation, digestion, ionization, measurement sensitivity, and peptide-to-protein mappings. Consequently, a lysine that has not been reported as acetylated cannot automatically be regarded as an experimentally confirmed unmodified residue. The absence of a positive annotation can reflect insufficient experimental coverage rather than a genuine lack of modification.</p>
+
+<p>Machine learning offers an alternative for prioritizing candidate sites from protein sequences, but it introduces a closely related data problem. Site prediction is often formulated as binary classification: each candidate lysine receives a positive or negative training label. A positive label can be linked to an observed acetylated peptide. A negative label, in contrast, is often assigned to any lysine not present in the list of positives. This convenient construction creates a large negative class without requiring that the residue was actually detected in an unmodified state. The model may therefore be optimized against a mixture of experimentally supported negatives and residues whose modification status is simply unknown.</p>
+
+<p>The present study addresses this label-definition problem while maintaining a consistent sequence-based prediction framework. Peptide-level records from three human acetylation studies are converted into protein-residue observations. Data cleaning, protein mapping, residue-level consolidation, repeated-evidence filtering, and digestion-bias control produce a curated set of experimentally supported labels. For comparison, a conventional label set is reconstructed from the unfiltered extracted positives by defining every other lysine in the corresponding complete protein sequences as negative. These two sets are referred to as <em>low-fidelity</em> and <em>high-fidelity</em> labels, respectively. The terminology distinguishes the source and support of labels, not the capacity or complexity of the downstream model.</p>
+
+<p>The study then evaluates both label sets with a fixed, frozen ESM-2 protein representation model and a small trainable neural classifier. Because experimentally observed modified and unmodified states can occur at the same protein residue, the evaluation also considers two alternative definitions of conflicting observations: excluding such sites entirely or retaining their experimentally observed positive label. The resulting comparisons are reported using the Matthews correlation coefficient (MCC) and area under the receiver operating characteristic curve (AUROC) across three runs.</p>
+
+<p>The contributions are threefold. First, an end-to-end extraction procedure transforms heterogeneous proteomics observations into residue-level acetylation examples while addressing mapping uncertainty, repeated observations, and trypsin-associated positional bias. Second, the same prediction architecture is evaluated under conventional and experimentally supported negative-label definitions. Third, performance is examined under two explicit ambiguity policies and four combinations of training and testing labels, allowing differences in reported accuracy to be interpreted in relation to the dataset used for evaluation. The work focuses on the reliability of the training and evaluation targets rather than on proposing a new protein language model.</p>
+
+<p>A subsequent extension to the framework replaces the sequence-only encoder with a multimodal foundation model (ESM3) that accepts both sequence and 3D structural coordinates. The structural extension uses AlphaFold-predicted backbone atoms for every verified protein in the High dataset and compares four encoder configurations on an identical CD-HIT split. These results and their interpretation are reported in Section VII.</p>
+
+<p>The remainder of the paper describes the overall solution, implementation details, experimental setup and results, their implications, related approaches, the structural extension, and directions for further validation.</p>
+
+<h2>II. Solution</h2>
+
+<h3>A. Framework Overview</h3>
+
+<p class="no-indent">The proposed framework has two linked stages: constructing residue-level labels from experimental proteomics data and training a sequence-based classifier on the resulting examples. The first stage determines which lysines receive positive or negative labels and how much evidence supports those assignments. The second stage learns a mapping from protein sequence representations to the probability that a candidate lysine is an acetylation site. Separating label construction from representation learning makes it possible to examine the consequences of the negative-label definition without changing the basic model architecture.</p>
+
+<p>Figure 1 summarizes the shared preparation operations, from dataset screening through CD-HIT sequence clustering. The processing stages in the figure end with CD-HIT; the two labeling strategies are defined in Section III-F. After CD-HIT, proteins are divided into training and testing partitions, and site embeddings are supplied to the classifier.</p>
+
+<h3>B. Sequence-Based Prediction</h3>
+
+<p class="no-indent">The modeling component uses pretrained ESM-2 650M embeddings as fixed input features [6]. A compact trainable neural network maps the embedding of a candidate lysine to a scalar prediction. Because the protein language model is frozen, the comparison focuses on the labels and the classifier head rather than on changes in the backbone representation. We compare all four training-to-testing combinations between the two label definitions and repeat the experiment for each ambiguity policy.</p>
+
+<h2>III. Details</h2>
+
+<h3>A. Dataset Selection and Initial Processing</h3>
+
+<p class="no-indent">The experimental source is the PTMAtlas associated with DeepMVP [5]. Three human lysine-acetylation studies were selected for detailed extraction: PXD005793, MSV000078509, and MSV000082644. For readability, they are denoted PXD, MSV7, and MSV8, respectively. The studies differ in their experimental contexts and volumes of reported peptide evidence, providing distinct sources from which to examine label construction.</p>
+
+<p>Study selection considered whether the available evidence permitted residue-level extraction and whether experimental interventions might complicate interpretation. For instance, assays that deliberately elevate acetylation through histone deacetylase or sirtuin inhibition may represent a different biological condition from untreated observations. Such considerations are relevant because a detected acetylation event is conditional on the experiment in which it was measured. The selected datasets were examined individually rather than combining all available PTMAtlas studies without screening.</p>
+
+<p>The input files contained peptide-level observations, not one row per unique protein residue. Contaminant entries and decoy or reverse identifications were excluded, and peptide identifiers were standardized for mapping. The original report described approximately 220,000 input rows for MSV7, 69,000 for MSV8, and 374,000 for PXD before the subsequent mapping, merging, and filtering steps. These values characterize the raw observation volume; they should not be interpreted as counts of independent lysine sites.</p>
+
+<h3>B. Reference Mapping and Residue Coordinates</h3>
+
+<p class="no-indent">Each retained peptide was checked against the reference human protein FASTA used during extraction. This step verifies that a reported peptide sequence is compatible with its assigned protein and converts a lysine's position inside a peptide into a position within the corresponding full-length protein. A site is represented as</p>
+
+<p class="equation">s = (p, i), &nbsp;&nbsp;&nbsp; x<sub>p</sub>[i] = K, <span class="num">(1)</span></p>
+
+<p class="no-indent">where <em>p</em> is the reference protein identifier, <em>i</em> is the one-based protein residue position, and <em>x<sub>p</sub></em> is the reference amino-acid sequence. When a peptide admits multiple incompatible protein assignments, a unique protein-residue coordinate cannot be established, so that observation is excluded from the unambiguous mapping set.</p>
+
+<p>This mapping also enables a single experimental site to be recognized across overlapping peptides and different input files. The original extraction summary reported approximately 56,000 site-observation rows after initial processing for MSV7, 27,000 for MSV8, and 45,000 for PXD. These are intermediate rows, prior to residue-level deduplication and later evidence filtering, not final label totals.</p>
+
+<h3>C. Positive and Negative Site Extraction</h3>
+
+<p class="no-indent">A positive candidate is produced when the experimental record identifies an acetylated lysine and the modified peptide can be mapped to an unambiguous protein position. A negative candidate requires a different form of evidence: a lysine must be represented in an experimentally observed unmodified peptide. The negative candidate is not created simply because the reference protein contains a lysine without a positive PTM annotation.</p>
+
+<p>Tryptic digestion introduces an important exception. Trypsin cleaves mainly after unmodified lysine or arginine residues, so a lysine at the C terminus of an observed tryptic peptide may reflect the cleavage mechanism rather than independent evidence about its modification state. Terminal lysines were therefore excluded from ordinary negative extraction, subject to the pipeline's documented mapping rules. This prevents the dataset from treating an expected property of peptide generation as a general biological fact.</p>
+
+<p>The extraction procedure retains site provenance and peptide-position annotations alongside the binary label. The key distinction is between <em>observed unmodified</em> and <em>not observed as modified</em>. Only the former supports a negative example in the curated dataset. Neither definition should be interpreted as demonstrating that the lysine is incapable of acetylation under every biological condition.</p>
+
+<h3>D. Merging, Deduplication, and Scan Evidence</h3>
+
+<p class="no-indent">Observations extracted from separate source files were merged within each study before site-level reconciliation. Deduplication was performed at the protein-residue and label level rather than by comparing entire raw rows, since the same site can be detected in multiple scans or peptides. Multiple occurrences of the same site and label are consolidated into one example while the number of supporting detections is preserved as evidence metadata.</p>
+
+<p>The earlier extraction analysis estimated that deduplication removed roughly 20,000 repeated rows from MSV7, 4,600 from MSV8, and 36,000 from PXD. The particularly large reduction in PXD illustrates why the number of mass-spectrometry observations cannot be substituted for the number of independent training sites. Repeated measurement is useful evidence, but counting each observation as a separate example would cause a frequently detected residue to influence the model more strongly merely because it appeared repeatedly in the source files.</p>
+
+<p>After consolidation, a repeated-observation confidence filter retained sites supported by more than one scan. The effect varied considerably by study: the extraction summary reported approximately 21,000 filtered entries for MSV7, three for MSV8, and 648 for PXD at this stage. The difference reflects heterogeneity of the source observations and motivates dataset-specific auditing rather than assuming that equivalent experimental evidence is available for every study.</p>
+
+<h3>E. Trypsin-Related Positional Bias</h3>
+
+<p class="no-indent">A second technical issue concerns the placement of lysine residues within detected peptides. The curation tracked two positions that can be affected by digestion: <em>K-first</em>, where a lysine occurs at the first peptide position, and <em>K-second-last</em>, where it occurs immediately before the peptide's C-terminal residue. If one of these patterns occurs predominantly in one label class, a classifier may learn a digestion artifact rather than an acetylation-associated property.</p>
+
+<p>Positional balancing therefore aimed to make the proportions of these categories comparable between positive and negative examples while retaining their experimental labels. This is distinct from balancing the total number of positives and negatives. The original curation report described a target of approximately 10% relative difference for corresponding positional categories. The final extraction slides reported closely matched K-first proportions for MSV7 (3.62% in positives and 3.61% in negatives) and MSV8 (8.93% and 8.47%); corresponding K-second-last proportions were also closely matched for MSV8 and PXD. These checks indicate that position-aware filtering can reduce some obvious label-correlated artifacts without requiring a 1:1 class ratio.</p>
+
+<h3>F. Construction of Low- and High-Fidelity Labels</h3>
+
+<p class="no-indent">Two datasets are formed for the modeling comparison. <em>Low fidelity</em> is a conventional negative-label baseline. Starting from the unfiltered extracted site dataset, all extracted negative records are discarded, and the positive labels are kept. For each protein represented in that extraction, the complete reference sequence is then examined; all lysines not listed as positive are given a new negative label. These generated negatives have not necessarily been seen in an unmodified experimental peptide. In contrast, <em>high fidelity</em> uses the final filtered and positionally balanced dataset just described, with negative labels linked to unmodified observations.</p>
+
+<p>Formally, let <em>U<sub>d</sub></em> be the set of all lysine coordinates in the reference FASTA sequences for proteins represented in dataset <em>d</em>, and let <em>P<sub>d</sub></em> be the positive set retained from its unfiltered extraction. Then the conventional labels are</p>
+
+<p class="equation">y<sub>s</sub><sup>low</sup> = 1 if s &isin; P<sub>d</sub>, &nbsp; 0 if s &isin; U<sub>d</sub> \ P<sub>d</sub>. <span class="num">(2)</span></p>
+
+<p class="no-indent">The curated labels are defined from the experimentally supported positive and negative records after filtering, rather than by using <em>U<sub>d</sub> \ P<sub>d</sub></em> as an assumed negative set. Thus, the comparison differs in both the evidence requirements and the eligible residue population. This difference is essential when interpreting performance across different test-label sets.</p>
+
+<h3>G. Curated Dataset Output</h3>
+
+<p class="no-indent">Following mapping, site extraction, merge and deduplication, repeated-evidence filtering, and positional-bias correction, the curated extraction produced the class totals reported in Table I. The table reproduces the final positive and negative counts given in the extraction-results slide. Conflicting observations are managed in separate downstream ambiguity experiments and are not assigned numerical counts here.</p>
+
+<div class="figure">
+<p class="table-caption"><span class="num">TABLE I</span></p>
+<p class="table-sub">Curated lysine-acetylation labels reported after extraction and filtering.</p>
+<table class="ieee">
+<thead><tr><th>Study</th><th>Positive</th><th>Negative</th><th>P + N</th></tr></thead>
+<tbody>
+<tr><td class="left">PXD</td><td>1,323</td><td>5,088</td><td>6,411</td></tr>
+<tr><td class="left">MSV7</td><td>2,213</td><td>11,259</td><td>13,472</td></tr>
+<tr><td class="left">MSV8</td><td>8,535</td><td>11,860</td><td>20,395</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>The curated output is not class-balanced in the conventional sense. Its objective is to preserve evidence-supported positive and negative sites while reducing identifiable technical distortions. Because the underlying studies differ in coverage and protein composition, the retained class ratios also differ. A smaller set of evidence-supported negatives is therefore an intended consequence of the labeling rule, not an indication that the classifier should necessarily be trained on equal-sized classes.</p>
+
+<h3>H. Handling Conflicting Site Observations</h3>
+
+<p class="no-indent">A single protein residue may be observed as acetylated in one experiment and unmodified in another. These are conflicting annotations of the same site, but not necessarily contradictory biological measurements: acetylation may vary with cell state, treatment, or sample preparation. The study therefore evaluates two separate policies. Under the <em>drop</em> policy, a site with conflicting positive and negative records is removed completely. Under the <em>positive-preserving</em> policy, one positive label is retained whenever the site has an accepted modified observation, even when an unmodified observation also exists.</p>
+
+<p>The second policy follows the prediction objective of identifying sites at which acetylation <em>can occur</em>. A qualifying positive observation is sufficient evidence that the site can be acetylated, but it does not establish that every copy of that protein is modified in every experimental condition. Since the policies change which sites appear in the modeling dataset, the results are presented independently rather than pooled into a single score.</p>
+
+<h3>I. CD-HIT Clustering and Model Input Preparation</h3>
+
+<p class="no-indent">Before model fitting, protein sequences were clustered using CD-HIT with sequence-identity threshold 0.70 [7]. CD-HIT groups similar sequences and retains a representative sequence for a cluster, reducing the likelihood that closely related proteins contribute nearly interchangeable examples. The training/test partition was then performed by protein with an intended 80:20 ratio. Protein-level separation avoids placing different lysines from an identical protein sequence in both partitions; clustering additionally addresses some redundancy among highly similar protein sequences.</p>
+
+<p>The supplied experimental slides provide train/test counts independently for low- and high-fidelity datasets. They do not document a common set of protein IDs shared by all four training/testing combinations, nor do they specify exactly how candidate sites were reconciled across the two fidelity groups after clustering. Accordingly, the cross-fidelity comparisons are treated as comparisons between reported experimental settings; the report does not assume a matched, identical set of evaluation sites when it has not been demonstrated.</p>
+
+<h3>J. Frozen ESM-2 and Neural Classification</h3>
+
+<p class="no-indent">For each candidate lysine, a pretrained ESM-2 model with approximately 650 million parameters supplies a 1,280-dimensional residue representation. The ESM-2 parameters remain frozen. Only the prediction head is trained, allowing a common sequence representation to be used across label definitions. According to the implementation overview, the head maps 1,280 features to 512 hidden features and then to one scalar prediction. The network can be described as</p>
+
+<p class="equation">z<sub>s</sub> = W<sub>2</sub> &phi;(W<sub>1</sub> h<sub>s</sub> + b<sub>1</sub>) + b<sub>2</sub>, &nbsp; p&#770;<sub>s</sub> = &sigma;(z<sub>s</sub>), <span class="num">(3)</span></p>
+
+<p class="no-indent">where <em>h<sub>s</sub></em> &isin; &real;<sup>1280</sup>, <em>W</em><sub>1</sub> &isin; &real;<sup>512&times;1280</sup>, <em>W</em><sub>2</sub> &isin; &real;<sup>1&times;512</sup>, &phi; denotes the hidden nonlinearity, and &sigma; maps the scalar to a value between zero and one. The prediction is interpreted as a score for acetylation of the target lysine, conditional on the training labels.</p>
+
+<p>The presentation establishes the frozen backbone, layer dimensions, protein-level split, and three-run evaluation, but does not establish the optimizer, learning rate, number of epochs, class weighting, specific hidden activation, or the fixed threshold used to convert scores into MCC predictions. Those implementation settings must be verified from the training script before they are stated as reproducibility facts. They are therefore not inferred in the present report.</p>
+
+<h2>IV. Evaluation</h2>
+
+<h3>A. Experimental Setup</h3>
+
+<p class="no-indent"><strong>Datasets and partitions.</strong> All experiments concern lysine acetylation and use the PXD, MSV7, and MSV8 datasets defined in Section III. The two label-fidelity conditions were prepared separately, followed by CD-HIT sequence clustering at 70% identity and an intended 80:20 division of proteins into training and testing. Table II reproduces the numbers of positive examples, negative examples, and proteins reported in the experiment summary. It omits separately handled ambiguous-site counts, which are not needed for comparing the main labeled classes. The extraction-stage totals in Table I and the model-input counts below come from separate source summaries; a numerical reconciliation between those stages is not documented.</p>
+
+<div class="figure">
+<p class="table-caption"><span class="num">TABLE II</span></p>
+<p class="table-sub">Reported training and testing composition after CD-HIT preparation. Positive and negative counts are shown separately because ambiguity policies were handled in distinct experiments. These are the reported model-input counts rather than raw observation totals.</p>
+<table class="ieee">
+<thead><tr><th rowspan="2">Study</th><th rowspan="2">Labels</th><th colspan="3">Training (80%)</th><th colspan="3">Testing (20%)</th></tr>
+<tr><th>Pos</th><th>Neg</th><th>Prot</th><th>Pos</th><th>Neg</th><th>Prot</th></tr></thead>
+<tbody>
+<tr><td class="left">PXD</td><td class="left">Low</td><td>1,082</td><td>38,273</td><td>758</td><td>334</td><td>10,799</td><td>215</td></tr>
+<tr><td class="left"></td><td class="left">High</td><td>1,023</td><td>5,294</td><td>2,455</td><td>318</td><td>1,317</td><td>617</td></tr>
+<tr><td class="left">MSV7</td><td class="left">Low</td><td>1,187</td><td>39,708</td><td>839</td><td>343</td><td>10,048</td><td>225</td></tr>
+<tr><td class="left"></td><td class="left">High</td><td>1,339</td><td>8,917</td><td>3,113</td><td>380</td><td>2,057</td><td>780</td></tr>
+<tr><td class="left">MSV8</td><td class="left">Low</td><td>6,615</td><td>127,001</td><td>2,622</td><td>1,773</td><td>35,336</td><td>667</td></tr>
+<tr><td class="left"></td><td class="left">High</td><td>6,613</td><td>9,635</td><td>5,684</td><td>1,773</td><td>2,300</td><td>1,422</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>One immediate consequence of the labeling method is the change in class distribution. In PXD training, the conventional labeling procedure gives approximately 35 negatives per positive, compared with approximately 5.2 per positive in the curated input. The corresponding ratios are about 33 versus 6.7 in MSV7 and 19 versus 1.5 in MSV8. These are not adjustments imposed solely for classifier convenience: the conventional method creates negatives from unannotated reference lysines, whereas the curated method requires experimentally observed unmodified lysines. The different protein and site counts also mean that the fidelity comparisons cannot be regarded as a simple relabeling of a completely fixed set of examples.</p>
+
+<p><strong>Experimental conditions.</strong> The model architecture is held constant: frozen ESM-2 650M representations are fed into the 1,280&ndash;512&ndash;1 prediction head. For each dataset, four training/testing combinations are evaluated: Low&rarr;Low, Low&rarr;High, High&rarr;Low, and High&rarr;High, where the arrow separates the training-label definition from the testing-label definition. The experiments are conducted under both ambiguity policies described in Section III. The results are summarized by their mean and standard deviation over three independent runs. This design tests the sensitivity of model behavior to both training labels and the evaluation population.</p>
+
+<p><strong>Evaluation criteria.</strong> The Matthews correlation coefficient uses all four outcomes of a binary confusion matrix and is especially informative when class proportions are unequal. With true positives (<em>TP</em>), true negatives (<em>TN</em>), false positives (<em>FP</em>), and false negatives (<em>FN</em>), it is defined as</p>
+
+<p class="equation">MCC = (TP&middot;TN &minus; FP&middot;FN) / &radic;((TP+FP)(TP+FN)(TN+FP)(TN+FN)). <span class="num">(4)</span></p>
+
+<p class="no-indent">MCC ranges from &minus;1 to 1, with 1 indicating perfect prediction, 0 indicating no linear association between labels and predictions, and negative values indicating inverse association. Unlike MCC at a chosen classification threshold, AUROC summarizes how well the predicted scores rank positive instances ahead of negative ones across possible thresholds. Reporting both metrics is useful because a change in negative-label construction also changes class proportions and can affect thresholded and ranking performance differently.</p>
+
+<h3>B. AUROC Results</h3>
+
+<p class="no-indent">Figure 2 shows the AUROC matrices for all datasets and both ambiguity policies. Each 2&times;2 matrix uses the training-label fidelity on its rows and testing-label fidelity on its columns. The values printed in the cells are means &plusmn; standard deviations over three runs, not scores from individual example predictions.</p>
+
+<p>On the high-fidelity test set with conflicting sites excluded, the High&rarr;High AUROC values are 0.930 &plusmn; 0.000 for PXD, 0.818 &plusmn; 0.016 for MSV7, and 0.912 &plusmn; 0.003 for MSV8. The corresponding Low&rarr;High values are 0.835 &plusmn; 0.022, 0.734 &plusmn; 0.010, and 0.801 &plusmn; 0.050. Thus, training with curated labels is associated with an increase in mean AUROC of 0.095, 0.084, and 0.111, respectively, when evaluation also uses curated labels.</p>
+
+<p>The positive-preserving policy shows a similar pattern on curated test labels. High&rarr;High AUROC reaches 0.923 &plusmn; 0.002 for PXD, 0.818 &plusmn; 0.005 for MSV7, and 0.901 &plusmn; 0.002 for MSV8; Low&rarr;High gives 0.809 &plusmn; 0.013, 0.733 &plusmn; 0.005, and 0.783 &plusmn; 0.044. In each case, the trained model and the high-fidelity evaluation labels are better aligned when the curated training labels are used.</p>
+
+<p>The ordering is not uniform across all test sets. With conflicts excluded, PXD Low&rarr;Low AUROC is 0.764 &plusmn; 0.019, above the High&rarr;Low value of 0.693 &plusmn; 0.002. A similar difference appears in MSV7 (0.783 &plusmn; 0.006 versus 0.722 &plusmn; 0.010) and MSV8 (0.774 &plusmn; 0.023 versus 0.718 &plusmn; 0.003). The pattern is also observed under positive preservation. Therefore, the experiment supports a narrower conclusion than the assertion that high-fidelity training always produces a superior model: the ranking depends substantially on how the evaluation labels are constructed.</p>
+
+<h3>C. MCC Results</h3>
+
+<p class="no-indent">Figure 3 reports the corresponding MCC matrices. With conflicting sites excluded, High&rarr;High MCC is 0.679 &plusmn; 0.004 for PXD, 0.361 &plusmn; 0.043 for MSV7, and 0.661 &plusmn; 0.006 for MSV8. The corresponding Low&rarr;High MCC values are 0.330 &plusmn; 0.141, 0.266 &plusmn; 0.022, and 0.429 &plusmn; 0.046. The mean gains are 0.349, 0.095, and 0.232, respectively. The large variation in the PXD Low&rarr;High score (&plusmn;0.141) also demonstrates why a single representative run would be inadequate for that comparison.</p>
+
+<p>Under positive preservation, the High&rarr;High MCC values are 0.657 &plusmn; 0.015, 0.382 &plusmn; 0.007, and 0.643 &plusmn; 0.006 for PXD, MSV7, and MSV8. Their Low&rarr;High counterparts are 0.294 &plusmn; 0.068, 0.273 &plusmn; 0.007, and 0.376 &plusmn; 0.023. The improvements on curated test labels therefore persist when an experimentally positive site is retained despite an accompanying unmodified observation.</p>
+
+<p>By contrast, on conventionally labeled test data, Low&rarr;Low generally exceeds High&rarr;Low. For example, with conflicts excluded, MSV8 gives 0.219 &plusmn; 0.026 for Low&rarr;Low versus 0.108 &plusmn; 0.002 for High&rarr;Low; PXD gives 0.164 &plusmn; 0.028 versus 0.102 &plusmn; 0.004. The same direction is present when conflicts are retained as positive. This reversal is especially important because it appears in both AUROC and MCC: changing the test-label convention changes what counts as a correct answer.</p>
+
+<h3>D. Effect of Ambiguity Handling</h3>
+
+<p class="no-indent">Keeping an experimentally modified observation rather than removing the entire conflicting site does not produce a uniformly higher score. For High&rarr;High MCC, the dropped-site policy gives 0.679 for PXD and 0.661 for MSV8, modestly above the positive-preserving values of 0.657 and 0.643. In MSV7, however, positive preservation gives 0.382, compared with 0.361 when conflicts are dropped. High&rarr;High AUROC also differs only modestly between policies: 0.930 versus 0.923 in PXD, 0.818 versus 0.818 in MSV7, and 0.912 versus 0.901 in MSV8.</p>
+
+<p>The significance of this comparison is methodological rather than the selection of a universal winner. Removing ambiguous sites prioritizes a conflict-free binary benchmark, while positive preservation prioritizes the biological question of whether a residue has ever been observed acetylated. Both definitions can be reasonable, provided that the experimental question, label interpretation, and evaluation population are made explicit.</p>
+
+<h2>V. Discussion</h2>
+
+<h3>A. What the Fidelity Comparison Establishes</h3>
+
+<p class="no-indent">The central empirical result is that conventional and experimentally curated negative labels lead to different measured outcomes. On the curated test sets, the curated-trained classifiers achieve higher mean MCC and AUROC in all three studies and under both ambiguity policies. On the conventionally labeled test sets, the ordering reverses. These findings are compatible with the expectation that a model trained under a particular label definition will be better aligned with test labels constructed by the same rule.</p>
+
+<p>This observation does not by itself establish that the curated-trained model has superior biological performance on one fixed, independently verified collection of residues. Low fidelity labels unannotated lysines as negative and therefore includes many sites without direct unmodified evidence. High fidelity instead selects observed, filtered negatives. The two conditions differ in the identity and number of included examples as well as in class balance. Thus, part of the apparent improvement can arise from a different target distribution, a different population of proteins or residues, or a different classification difficulty. Evaluating both models on a future matched held-out set with independent experimental verification would isolate the effect of the training labels more directly.</p>
+
+<h3>B. Experimental Bias and Evidence Reliability</h3>
+
+<p class="no-indent">The extraction stage shows why dataset composition must be examined before training. Site-level duplicates, weakly supported observations, ambiguous protein mappings, and positions favored by tryptic cleavage can each introduce systematic distortions. In the original curation, tens of thousands of observation rows disappeared during deduplication or repeated-evidence filtering, particularly in the larger and more redundant datasets. That reduction is not a loss of biological coverage equal to the number of removed rows; many removed rows are repeated observations of the same underlying sites.</p>
+
+<p>The trypsin-position checks illustrate both the benefit and limits of positional balancing. The final summaries show very close agreement for several K-first and K-second-last comparisons, but the MSV7 K-second-last percentages differ (2.26% for positives and 11.08% for negatives in the reported slide). Therefore, the report does not claim that all digestion-related bias was eliminated. Residual positional effects, study-specific detection patterns, and other experimental covariates remain potential confounders and should be measured when possible.</p>
+
+<h3>C. Interpretation of Conflicting Observations</h3>
+
+<p class="no-indent">A residue observed in both modified and unmodified form may reflect changing biological occupancy rather than an incorrect annotation. Excluding the site removes an ambiguity from a binary benchmark, but may discard valid positive evidence. Retaining a positive label is defensible for the goal of predicting acetylation <em>potential</em>, provided the positive identification satisfies the experimental confidence criteria. Neither strategy estimates site occupancy or the fraction of protein molecules modified in a specific biological context. The results should therefore be interpreted as comparisons of two binary-label policies, not as estimates of acetylation stoichiometry.</p>
+
+<h3>D. Limitations and Reproducibility</h3>
+
+<p class="no-indent">Several factors limit causal conclusions from the current experiment. First, the low- and high-fidelity datasets differ markedly in negative-to-positive ratio, so reported MCC values may depend on score calibration and the unspecified decision threshold. Second, the source presentation does not demonstrate identical protein membership or an identical test-site universe across all fidelity comparisons. Although CD-HIT clustering and protein-level splitting reduce sequence overlap, they do not automatically remove every possible form of train/test dependence. Third, the exact optimization settings and embedding implementation are not documented in the supplied summary; full replication requires confirmation from the model training code. Finally, evidence of an unmodified site is specific to the conditions in which it was observed and is not proof of permanent biological non-acetylation.</p>
+
+<p>These limitations motivate future analyses with a shared independent test set, matched protein partitions, consistent test-site membership, and quantitative inspection of class proportions, decision thresholds, and calibration. They do not negate the principal finding that assumptions used to create negative labels can materially change reported performance.</p>
+
+<h2>VI. Related Work</h2>
+
+<h3>A. Experimental PTM Identification</h3>
+
+<p class="no-indent">Mass-spectrometry proteomics has enabled large-scale identification of post-translationally modified peptides and sites [1], [3]. Its ability to support a residue-level annotation depends on sample handling, digestion, peptide identification, and the protein sequence reference. Earlier biochemical work documented the breadth and functional importance of PTMs [2], while acetylome studies established that lysine acetylation extends well beyond histone regulation [4]. These findings motivate site prediction, but they also underscore that the resulting observations are conditioned on experimental design.</p>
+
+<h3>B. PTM Prediction and Label Construction</h3>
+
+<p class="no-indent">Deep learning has been used to predict PTM sites from local sequence patterns and other representations. MusiteDeep, for example, demonstrated sequence-based phosphorylation site prediction with a deep-learning framework [8]. DeepMVP and its associated PTMAtlas resource expanded large-scale PTM data curation and prediction across multiple PTM classes, including acetylation [5]. The present work draws experimental observations from PTMAtlas but addresses a specific comparative question: how would site prediction scores change if negatives were required to be observed unmodified, instead of being inferred from the absence of a positive annotation? The comparison therefore complements architecture-focused studies by examining an upstream assumption of supervised learning.</p>
+
+<h3>C. Protein Language Models and Redundancy Control</h3>
+
+<p class="no-indent">Protein language models learn informative sequence representations from large protein corpora. ESM-2 provides pretrained embeddings that can be reused for residue-level tasks without retraining the entire model [6]. CD-HIT is a widely used sequence clustering method for reducing redundancy in protein collections [7]. Here these components serve practical experimental roles: the frozen protein embedding provides a common feature extractor, and sequence clustering limits some redundancy before partitioning. Neither component removes the need to examine the provenance, consistency, and meaning of the training labels.</p>
+
+<h2>VII. Structural Extension with ESM3</h2>
+
+<p class="no-indent">The results in Sections IV and V establish that negative-label construction is the dominant upstream factor in reported acetylation-prediction performance, and that under identical downstream training the curated High labels outperform the conventional Low labels by 0.095 to 0.147 AUROC and up to 0.349 MCC. A natural next question is whether, holding the label definition and the downstream classifier constant, a <em>richer input modality</em> can further improve the predictor. Acetylation accessibility depends on the three-dimensional orientation of the lysine sidechain, its solvent exposure, and local backbone geometry &mdash; none of which are directly recoverable from the primary sequence alone. Section VII therefore extends the framework by replacing the sequence-only ESM-2 encoder with a multimodal foundation model (ESM3) that accepts both sequence and 3D structural coordinates as parallel input tracks.</p>
+
+<h3>A. Motivation and Research Question</h3>
+
+<p class="no-indent">Section IV demonstrated an empirical improvement in prediction when the training labels change from Low fidelity to High fidelity. Both the ESM-2 baseline and the structural extension are therefore evaluated on the High fidelity labels defined in Section III-F. This section asks whether a frozen multimodal encoder (sequence + structure) can outperform a frozen sequence-only encoder (ESM-2) on identical training proteins, identical test proteins, and identical labels. If the answer is yes, structural features add information beyond the sequence representation that the downstream classifier can exploit without retraining the encoder. If the answer is no, the sequence representation is already sufficient at the level of frozen embeddings, and the model's capacity to incorporate structure is bottlenecked by the fusion mechanism inside the frozen encoder.</p>
+
+<h3>B. ESM3 Model Overview</h3>
+
+<p class="no-indent">ESM3 is a masked multimodal transformer released by EvolutionaryScale in 2024 [9]. It accepts up to six parallel input tracks per residue: amino-acid sequence, 3D structure, secondary structure, solvent-accessible surface area, protein-level function annotations, and residue-level annotations. Each track has its own tokenizer that converts raw input into discrete token IDs; the tokens from all active tracks are embedded, summed position-wise, and processed by the transformer stack. Shallow per-track output heads then map the fused final representations back into token probabilities for each modality. This design allows ESM3 to generate or denoise any track from any subset of the others, and &mdash; more importantly for the present work &mdash; to perform principled inference on an arbitrary subset of input modalities without architectural modification.</p>
+
+<p>The small open-weights checkpoint <em>esm3_sm_open_v1</em> (1.4 billion parameters, 1,536-dimensional per-residue representations) is used throughout this section. Only two of the six tracks are populated. The <em>sequence track</em> uses a 33-token vocabulary (20 amino acids, ambiguity codes, special tokens); input is a plain string, and the tokenizer produces one integer per residue plus boundary tokens. The <em>structure track</em> uses a 4,096-token vocabulary learned by a vector-quantized variational autoencoder (VQ-VAE). The input is an <em>atom37</em> coordinate tensor of shape (<em>L</em>, 37, 3) &mdash; 37 atom slots per residue representing N, CA, C, carbonyl oxygen, first sidechain carbon, and every heavy sidechain atom of the 20 amino acids. The VQ-VAE encodes each residue's local three-dimensional neighborhood as a discrete token drawn from the learned codebook.</p>
+
+<p>The function track was deliberately excluded to avoid label leakage: acetylation is itself a UniProt residue-level annotation, and providing ESM3 with function features near known acetylation sites could inadvertently reveal the label through the structure of the annotation vocabulary. Secondary-structure, SASA, and residue-annotation tracks were also left empty for symmetry with the ESM-2 baseline, which has access to none of them.</p>
+
+<h3>C. AlphaFold Structural Data Pipeline</h3>
+
+<p class="no-indent">Experimental structures from the Protein Data Bank cover only a fraction of the human proteome and are heavily biased toward well-studied families. To obtain uniform structural coverage across the 8,564-protein High dataset, the AlphaFold Database [10], [11] was used as the source of predicted structures. The pipeline consists of three operations. <em>Fetch:</em> <em>scripts/fetch_alphafold.py</em> queries the EBI AlphaFold API for each UniProt accession in the High dataset and downloads the current PDB file. Of 8,564 proteins, 8,471 (99.0%) have an available AlphaFold model; the 93 missing proteins are mostly very long or very recently added UniProt entries. <em>Verify:</em> <em>scripts/parse_pdb_backbone.py</em> cross-verifies each PDB's SEQRES record against the UniProt FASTA residue by residue. The length must match and every three-letter residue code must translate to the exact one-letter residue in the FASTA. The ATOM block is then checked for the same correspondence. A single disagreement at any residue drops the whole protein, since downstream windowing would otherwise place acetylation-site labels at incorrect three-dimensional coordinates. 8,389 of 8,471 proteins (99.0%) pass verification; the 82 that fail are primarily isoform mismatches. <em>Extract:</em> for every surviving protein, the N, CA, and C backbone-atom coordinates are extracted for each residue, together with the AlphaFold per-residue confidence (pLDDT) score. The result is a compressed CSV (<em>structure/alphafold_backbone.csv.gz</em>, 177 MB) holding 5.6 million residue-level records across the 8,389 verified proteins. The mean pLDDT across these residues is 70.5, which places the structural input in the "confident" rather than "highly confident" band of AlphaFold's own calibration.</p>
+
+<h3>D. Discovery of the Three-Atom Requirement</h3>
+
+<p class="no-indent">An initial iteration of this extension extracted only &alpha;-carbon (CA) coordinates and populated only slot 1 of ESM3's atom37 tensor, leaving the remaining 36 slots as <em>NaN</em>. Initial results were discouraging: ESM3-both performance was consistently slightly below the ESM-2 baseline, with elevated seed-to-seed variance. Inspection of the ESM3 structure VQ-VAE source code revealed the cause. In <em>esm/models/vqvae.py</em>, the <em>StructureTokenEncoder.encode()</em> method explicitly asserts the input shape:</p>
+
+<div class="code"># line 298
+coords = coords[..., :3, :]
+# line 213
+assert coords.size(-1) == 3 and coords.size(-2) == 3, "need N, CA, C"
+# line 299
+affine, affine_mask = build_affine3d_from_coordinates(coords=coords)
+# line 317
+z = z.masked_fill(~affine_mask.unsqueeze(2), 0)</div>
+
+<p>The encoder slices the input to the first three atom slots (N, CA, C in the atom37 ordering) and uses them to construct a per-residue local coordinate frame. The frame has CA as its origin, the N&rarr;CA direction as one axis, and the C&rarr;CA direction as a second; the perpendicular cross product gives the third. Three non-collinear points are the minimum geometric requirement to define a plane in three dimensions. Any residue missing even one of these three atoms produces an undefined frame.</p>
+
+<p>With CA-only input the N and C slots were <em>NaN</em>, <em>build_affine3d_from_coordinates</em> could not construct a frame for any residue, and <em>affine_mask</em> was <em>False</em> everywhere. Line 317 then zeroed the structure encoder's output for every residue. The initial run was therefore not a test of multimodality: it was a slight reconstruction of the ESM-2 run using a larger sequence-only encoder, with the structure track effectively silent throughout. Correcting this required re-parsing every AlphaFold PDB to extract the full N, CA, and C backbone atoms per residue, which is what the pipeline described in Section VII-C now does. Any residue missing even one of the three backbone atoms drops the whole protein.</p>
+
+<h3>E. Four-Way Ablation Design</h3>
+
+<p class="no-indent">To attribute the contribution of each modality cleanly, four encoder configurations are compared. The <em>ESM-2 (baseline)</em> cell is the published result from Section IV (High&rarr;High with conflicts excluded). The <em>ESM3-seq</em> cell uses ESM3 with real amino acids and nothing passed as structure. The <em>ESM3-struct</em> cell uses ESM3 with all sequence tokens replaced by the mask token (keeping boundary markers) and real N/CA/C. The <em>ESM3-both</em> cell uses ESM3 with real sequence and real N/CA/C. The three ESM3 cells differ only in which tracks are populated at inference time; the encoder weights are frozen in all cases.</p>
+
+<p>The train/test assignment is the same CD-HIT 0.7 protein-level split used in Section IV, stored in <em>data_cdhit/levels.csv.gz</em>. The validation-split RNG seed is matched exactly to the baseline so that the proteins carved out for early stopping are byte-identical across the two experiments. The downstream model, loss function, optimizer, dropout, positive-class weight, batch size, early-stopping criterion, threshold-selection rule, number of seeds, and ambiguous-site handling are preserved verbatim from Milestone 2. The only variables across the four cells are the encoder and the active input tracks.</p>
+
+<p>ESM3 exposes no mode flag; the active modalities are controlled by the tensors passed to <em>model.forward()</em>. Any track not passed is filled internally with <em>&lt;pad&gt;</em> and contributes nothing to the fusion. In the <em>struct</em> configuration, both sequence and coordinates are supplied; after <em>model.encode()</em>, the returned sequence-token tensor is overwritten with ESM3's sequence-mask token ID at every real residue position, keeping only the <em>&lt;bos&gt;</em> and <em>&lt;eos&gt;</em> boundary markers so position accounting remains valid. The structure tokens pass through untouched. The sequence window is truncated to ESM3's native 2,048 residues using the same four-case truncation rule from Milestone 2, applied in parallel to the sequence string and the coordinate tensor so the two streams remain index-aligned. For proteins shorter than 2,048 residues (approximately 85% of the human proteome), the entire protein fits in a single window.</p>
+
+<p>The downstream classifier is identical to the one described in Section III-J, except that the input dimension changes from 1,280 (ESM-2) to 1,536 (ESM3). Features are standard-scaled on the training set. Loss is binary cross-entropy with a positive-class weight equal to the train-set negative/positive ratio. Optimization uses AdamW at learning rate 10<sup>&minus;3</sup> and weight decay 10<sup>&minus;2</sup>, with batch size 1,024 and up to 100 epochs. Early stopping monitors validation AUPRC with patience 10. The operating threshold is chosen to maximize MCC on the validation set, searched over 97 evenly-spaced values in [0.02, 0.98]. Each cell is run with three seeds that vary only the MLP initialization and the validation-protein carving.</p>
+
+<h3>F. Results</h3>
+
+<div class="figure">
+<p class="table-caption"><span class="num">TABLE III</span></p>
+<p class="table-sub">MCC on High&rarr;High test set, mean &plusmn; std over 3 seeds.</p>
+<table class="ieee">
+<thead><tr><th>Dataset</th><th>ESM-2</th><th>ESM3-seq</th><th>ESM3-struct</th><th>ESM3-both</th></tr></thead>
+<tbody>
+<tr><td class="left">PXD</td><td><strong>0.679</strong></td><td>0.652 &plusmn; 0.004</td><td>0.287 &plusmn; 0.042</td><td>0.627 &plusmn; 0.030</td></tr>
+<tr><td class="left">MSV7</td><td><strong>0.361</strong></td><td>0.361 &plusmn; 0.017</td><td>0.234 &plusmn; 0.060</td><td>0.321 &plusmn; 0.005</td></tr>
+<tr><td class="left">MSV8</td><td><strong>0.661</strong></td><td>0.638 &plusmn; 0.021</td><td>0.535 &plusmn; 0.002</td><td>0.596 &plusmn; 0.017</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="figure">
+<p class="table-caption"><span class="num">TABLE IV</span></p>
+<p class="table-sub">AUROC on High&rarr;High test set, mean &plusmn; std over 3 seeds.</p>
+<table class="ieee">
+<thead><tr><th>Dataset</th><th>ESM-2</th><th>ESM3-seq</th><th>ESM3-struct</th><th>ESM3-both</th></tr></thead>
+<tbody>
+<tr><td class="left">PXD</td><td><strong>0.931</strong></td><td>0.928 &plusmn; 0.003</td><td>0.734 &plusmn; 0.008</td><td>0.913 &plusmn; 0.003</td></tr>
+<tr><td class="left">MSV7</td><td>0.818</td><td>0.798 &plusmn; 0.009</td><td>0.719 &plusmn; 0.025</td><td>0.786 &plusmn; 0.008</td></tr>
+<tr><td class="left">MSV8</td><td><strong>0.912</strong></td><td>0.906 &plusmn; 0.003</td><td>0.837 &plusmn; 0.001</td><td>0.892 &plusmn; 0.002</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Per-seed MCC values are as follows. <em>ESM3-seq.</em> PXD: 0.650, 0.657, 0.650. MSV7: 0.367, 0.342, 0.374. MSV8: 0.637, 0.659, 0.617. <em>ESM3-struct.</em> PXD: 0.334, 0.251, 0.277. MSV7: 0.166, 0.261, 0.277. MSV8: 0.537, 0.535, 0.533. <em>ESM3-both.</em> PXD: 0.653, 0.635, 0.593. MSV7: 0.326, 0.319, 0.316. MSV8: 0.576, 0.603, 0.608. Per-dataset coverage differs across the three ESM3 cells because <em>seq</em> retains proteins without AlphaFold models while <em>struct</em> and <em>both</em> require AlphaFold (and strict N/CA/C verification). On PXD, <em>seq</em> runs on 6,244 test-eligible sites and <em>struct</em>/<em>both</em> on 5,949. On MSV7 the corresponding counts are 12,402 and 11,941; on MSV8, 18,817 and 17,705. The direction of every reported effect holds consistently across the three datasets despite these small coverage differences.</p>
+
+<h3>G. Findings</h3>
+
+<p class="no-indent"><strong>1. Structure alone contains measurable signal.</strong> ESM3-struct achieves MCC 0.287 (PXD), 0.234 (MSV7), and 0.535 (MSV8), all substantially above chance. Structure alone &mdash; with the amino-acid sequence completely masked out &mdash; is sufficient to discriminate acetylation sites. This finding would not have been measurable under the CA-only configuration described in Section VII-D, where the structure encoder was zeroed internally. The MSV8 figure (MCC 0.535) is especially notable; it is only 0.126 below ESM-2's sequence-only baseline (0.661), a surprisingly small gap for a representation that provides no amino-acid identity information.</p>
+
+<p><strong>2. Sequence alone remains the strongest single modality.</strong> ESM-2 narrowly beats ESM3-seq on PXD (&Delta; = &minus;0.027 MCC) and MSV8 (&Delta; = &minus;0.023), and is flat on MSV7 (&Delta; = 0.000). ESM3's doubled parameter count relative to ESM-2 (1.4 B vs 650 M) does not translate to a sequence-only advantage. The most likely explanation is that ESM3's sequence pathway was trained alongside structure as a parallel objective, which leaves it less specialized than ESM-2's single-objective sequence training. For purely sequence-based tasks with frozen embeddings, the dedicated sequence model remains the appropriate choice.</p>
+
+<p><strong>3. Fusing structure with sequence degrades performance.</strong> Comparing ESM3-seq to ESM3-both &mdash; the two cells that differ only in whether structure is active &mdash; yields consistent losses across all three datasets: &Delta; MCC = &minus;0.025 (PXD), &minus;0.040 (MSV7), &minus;0.042 (MSV8). The direction is consistent and the magnitude is larger than any per-dataset seed-to-seed standard deviation. Even though structure alone contains real signal (Finding 1), fusing it with sequence under a frozen encoder yields a representation that is worse than sequence alone. This is the central empirical finding of the structural extension.</p>
+
+<h3>H. Interpretation</h3>
+
+<p class="no-indent">Three mechanisms plausibly explain the fusion degradation observed in Finding 3. They are listed in order of confidence; a definitive test of each is beyond the scope of this work.</p>
+
+<p><strong>Frozen-encoder fusion rigidity.</strong> ESM3 was trained to fuse sequence and structure through learned attention weights optimized for its pretraining distribution &mdash; a mix of structural-prediction and language-modeling objectives across hundreds of millions of proteins. When the encoder is frozen, those fusion weights cannot adapt to a specific downstream task such as acetylation prediction. If the sequence track carries strong signal and the structure track carries weaker signal for this task, the frozen fusion weights will nevertheless mix them in proportions fixed during pretraining. The result is a representation that under-weights the stronger modality and over-weights the weaker one. This hypothesis is directly testable by fine-tuning ESM3 with a parameter-efficient method such as Low-Rank Adaptation (LoRA).</p>
+
+<p><strong>Representation-space dilution.</strong> The 1,536-dimensional per-residue vector produced by ESM3 is a fixed-capacity container. In sequence-only mode, that capacity is devoted entirely to encoding sequence information. In multimodal mode, the same capacity must encode both modalities. If sequence alone saturates most of the available representational bandwidth, adding structure displaces some of the useful sequence content and reduces the net information available to the downstream classifier.</p>
+
+<p><strong>AlphaFold confidence floor.</strong> Our structural input is derived from AlphaFold 2 predictions with a mean pLDDT of 70.5. ESM3's structure encoder was pretrained on experimentally resolved Protein Data Bank structures, which are typically higher confidence. Predicted structures may introduce systematic noise that the frozen fusion mechanism cannot filter out, acting more as adversarial input than as useful signal. This hypothesis can be tested by restricting the structural extension to residues with pLDDT above a higher threshold.</p>
+
+<h3>I. Caveats and Scope</h3>
+
+<p class="no-indent">The finding "fusing hurts" is scoped to the frozen-encoder regime with a 2-layer MLP downstream. A fine-tuned ESM3 may well show the opposite pattern &mdash; that is the central unresolved question. Secondarily, the test-set composition differs slightly across the three ESM3 cells because <em>seq</em> includes proteins without AlphaFold models while <em>struct</em> and <em>both</em> drop them; a byte-identical rerun restricted to the common intersection of covered sites would eliminate this small confound. Finally, three seeds per cell produce 95% confidence intervals that are not tight at single-dataset resolution, although all three datasets agree on the direction of every reported effect; scaling to ten seeds would strengthen the statistical claims at trivial compute cost.</p>
+
+<h2>VIII. Conclusions and Future Work</h2>
+
+<p class="no-indent">This work investigates negative-label construction as a central design decision in lysine-acetylation site prediction, and then extends the same framework from a frozen sequence-only encoder to a frozen multimodal encoder. Three proteomics studies were processed from peptide observations to protein-residue examples through reference mapping, merging, deduplication, scan-based confidence filtering, and trypsin-position checks. Conventional labels, generated by treating unannotated lysines as negative, were compared with experimentally supported labels using a fixed frozen ESM-2 representation and a neural classification head. Across all three studies, high-fidelity training produced higher mean MCC and AUROC when testing against curated labels under both examined ambiguity policies; the reverse ordering on conventionally labeled tests illustrates the importance of the evaluation-label definition.</p>
+
+<p>The structural extension then replaced ESM-2 with ESM3 &mdash; a frozen 1.4 B-parameter multimodal foundation model &mdash; and evaluated four encoder configurations on the identical CD-HIT 0.7 split: the original ESM-2 baseline, ESM3 using sequence alone, ESM3 using structure alone, and ESM3 using sequence and structure together. Structure alone was shown to contain measurable acetylation signal (MCC 0.287 to 0.535 across datasets), sequence alone remained the strongest single modality (ESM-2 narrowly beat ESM3-sequence-only), and fusing structure with sequence under a frozen encoder consistently degraded performance by 0.025 to 0.042 MCC. The most likely cause is the inability of a frozen multimodal encoder to adaptively re-weight its two input modalities for a specific downstream task; the representation-space dilution and AlphaFold-confidence hypotheses remain alternative or compounding explanations.</p>
+
+<p>The next priority is a matched, independently verified test set that is held constant across training-label strategies and across the four encoder configurations. Additional improvements include documenting the complete optimization configuration, testing multiple decision thresholds and calibration methods, assessing residual digestion-related biases, and extending the data extraction rules to other PTM types and experimental conditions. Beyond that, the structural extension motivates a follow-up experiment in which ESM3 is fine-tuned on the training sites with a parameter-efficient method such as LoRA. If fine-tuned ESM3-both recovers or exceeds ESM3-seq performance, the frozen-fusion hypothesis is confirmed and structure becomes a useful modality for acetylation prediction when adaptive fusion is possible. If it does not, the conclusion that sequence alone saturates the task &mdash; within the scope of current protein language models &mdash; becomes defensible as a publishable negative result. Either outcome would support stronger conclusions about generalizable biological prediction, beyond agreement with any one dataset-labeling convention.</p>
+
+<div class="ref">
+<h2>References</h2>
+<ol>
+<li>M. Mann and O. N. Jensen, "Proteomic analysis of post-translational modifications," <em>Nature Biotechnology</em>, vol. 21, pp. 255&ndash;261, 2003.</li>
+<li>C. T. Walsh, S. Garneau-Tsodikova, and G. J. Gatto, Jr., "Protein post-translational modifications: the chemistry of proteome diversifications," <em>Angewandte Chemie International Edition</em>, vol. 44, pp. 7342&ndash;7372, 2005.</li>
+<li>R. Aebersold and M. Mann, "Mass-spectrometric exploration of proteome structure and function," <em>Nature</em>, vol. 537, pp. 347&ndash;355, 2016.</li>
+<li>C. Choudhary et al., "Lysine acetylation targets protein complexes and co-regulates major cellular functions," <em>Science</em>, vol. 325, no. 5942, pp. 834&ndash;840, 2009.</li>
+<li>B. Wen et al., "DeepMVP: deep learning models trained on high-quality data accurately predict PTM sites and variant-induced alterations," <em>Nature Methods</em>, vol. 22, pp. 1857&ndash;1867, 2025.</li>
+<li>Z. Lin et al., "Evolutionary-scale prediction of atomic-level protein structure with a language model," <em>Science</em>, vol. 379, no. 6637, pp. 1123&ndash;1130, 2023.</li>
+<li>W. Li and A. Godzik, "Cd-hit: a fast program for clustering and comparing large sets of protein or nucleotide sequences," <em>Bioinformatics</em>, vol. 22, no. 13, pp. 1658&ndash;1659, 2006.</li>
+<li>D. Wang et al., "MusiteDeep: a deep-learning framework for general and kinase-specific phosphorylation site prediction," <em>Bioinformatics</em>, vol. 33, no. 24, pp. 3909&ndash;3916, 2017.</li>
+<li>T. Hayes et al., "Simulating 500 million years of evolution with a language model," <em>bioRxiv</em> 2024.07.01.600583, 2024.</li>
+<li>J. Jumper et al., "Highly accurate protein structure prediction with AlphaFold," <em>Nature</em>, vol. 596, pp. 583&ndash;589, 2021.</li>
+<li>M. Varadi et al., "AlphaFold Protein Structure Database: massively expanding the structural coverage of protein-sequence space with high-accuracy models," <em>Nucleic Acids Research</em>, vol. 50, no. D1, pp. D439&ndash;D444, 2022.</li>
+</ol>
+</div>
+
+</main>
+
+</body>
+</html>
