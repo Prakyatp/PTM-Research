@@ -6,7 +6,7 @@ This repository combines experimental PTM label extraction with a capstone study
 
 | Area | What is included |
 | --- | --- |
-| Research overview | [Live website](https://prakyatp.github.io/PTM_Negatives_Extraction/) · [website source](website/index.html) and [full report](Capstone_report_full.md) ([final PDF](Capstone_report_final.pdf)) |
+| Research overview | [Live website](https://prakyatp.github.io/PTM-Research/) · [website source](website/index.html) and [full report](Capstone_report_full.md) ([final PDF](Capstone_report_final.pdf)) |
 | Acetylation extraction | [Three workflows](extraction/acetyl/README.md) for PXD005793, MSV000078509, and MSV000082644 |
 | Phosphorylation extraction | [Two workflows](extraction/phospho/README.md) for PXD012174 and MSV000078509, plus [filtered and unfiltered S/T/Y datasets](data/phosphorylation/) |
 | ESM-2 experiments | [Label definitions](METHODS.md), [CD-HIT splits and training](METHODS_CDHIT.md), [result tables and figures](results/esm2/) |
